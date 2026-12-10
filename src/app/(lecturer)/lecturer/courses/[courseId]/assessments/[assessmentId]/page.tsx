@@ -3,7 +3,6 @@ import { use } from "react";
 
 import { AuthGate } from "@/components/layout/auth-gate";
 import { AssessmentBuilder } from "@/features/assessments/components/assessment-builder";
-import { LECTURER_ROLES } from "@/lib/constants/routes";
 
 export default function LecturerAssessmentDetailPage({
   params,
@@ -13,12 +12,12 @@ export default function LecturerAssessmentDetailPage({
   const { courseId, assessmentId } = use(params);
 
   return (
-    <AuthGate requiredRoles={LECTURER_ROLES}>
+    <AuthGate requiredPermission="assessments.view">
       <AssessmentBuilder
         courseId={courseId}
         assessmentId={assessmentId}
         basePath={`/lecturer/courses/${courseId}/assessments`}
-        canPublish={false}
+        publishScope="own"
         showCaPanels={false}
       />
     </AuthGate>

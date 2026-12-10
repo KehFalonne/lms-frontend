@@ -1,6 +1,6 @@
 "use client";
-import { useMemo, useState } from "react";
-import { Plus, Search, Trash2, Edit2, Layers } from "lucide-react";
+import { useState } from "react";
+import { Plus, Search, Trash2, Edit2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -19,6 +19,7 @@ import type { ApiResponse, PaginationMeta } from "@/types/api.types";
 import { normalizeError } from "@/lib/api/errors";
 import { useDebounce } from "@/hooks/useDebounce";
 import { cn } from "@/lib/utils/cn";
+import { useAuth } from "@/features/auth/hooks/useAuth";
 
 export type FieldType = "text" | "textarea" | "number" | "date" | "select";
 
@@ -44,6 +45,7 @@ export interface RowActionConfig<T> {
   icon?: React.ComponentType<{ className?: string }>;
   variant?: "default" | "danger";
   disabled?: (row: T) => boolean;
+  permission?: string;
 }
 
 interface Props<T> {
@@ -59,6 +61,9 @@ interface Props<T> {
   emptyMessage?: string;
   /** Custom payload builder — allows pages to shape data before POST/PATCH. */
   buildPayload?: (values: Record<string, string>) => Record<string, unknown>;
+  createPermission?: string;
+  updatePermission?: string;
+  deletePermission?: string;
 }
 
 export function ResourceTable<T extends { id: string }>({
@@ -73,7 +78,11 @@ export function ResourceTable<T extends { id: string }>({
   emptyIcon,
   emptyMessage = "Nothing here yet.",
   buildPayload,
+  createPermission,
+  updatePermission,
+  deletePermission,
 }: Props<T>) {
+  const { hasPermission } = useAuth();
   const qc = useQueryClient();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
@@ -94,6 +103,13 @@ export function ResourceTable<T extends { id: string }>({
   });
 
   const rows = data?.data ?? [];
+  const canCreate = !createPermission || hasPermission(createPermission);
+  const canUpdate = !updatePermission || hasPermission(updatePermission);
+  const canDelete = !deletePermission || hasPermission(deletePermission);
+  const visibleRowActions = rowActions.filter(
+    (action) => !action.permission || hasPermission(action.permission)
+  );
+  const showActions = visibleRowActions.length > 0 || canUpdate || canDelete;
   const meta: PaginationMeta = data?.meta ?? {
     page: 1,
     pageSize: 20,
@@ -247,14 +263,16 @@ export function ResourceTable<T extends { id: string }>({
             </p>
           )}
         </div>
-        <Button
-          size="sm"
-          onClick={openCreate}
-          className="h-9 gap-1.5 self-start px-4 text-xs shadow-sm sm:self-auto"
-        >
-          <Plus className="h-4 w-4" />
-          <span>New {title.replace(/s$/, "")}</span>
-        </Button>
+        {canCreate && (
+          <Button
+            size="sm"
+            onClick={openCreate}
+            className="h-9 gap-1.5 self-start px-4 text-xs shadow-sm sm:self-auto"
+          >
+            <Plus className="h-4 w-4" />
+            <span>New {title.replace(/s$/, "")}</span>
+          </Button>
+        )}
       </div>
 
       {/* ─── Filter bar ────────────────────────────────────────── */}
@@ -298,7 +316,7 @@ export function ResourceTable<T extends { id: string }>({
               {columns.map((c) => (
                 <div key={c.key}>{c.header}</div>
               ))}
-              <div className="text-right">Actions</div>
+              {showActions && <div className="text-right">Actions</div>}
             </div>
             {rows.map((row) => (
               <div
@@ -313,48 +331,54 @@ export function ResourceTable<T extends { id: string }>({
                     {c.render(row)}
                   </div>
                 ))}
-                <div className="flex items-center gap-1.5 sm:justify-end">
-                  {rowActions.map((action, i) => (
-                    <Button
-                      key={i}
-                      size="sm"
-                      variant={action.variant === "danger" ? "ghost" : "outline"}
-                      className={cn(
-                        "h-7 px-2 text-xs",
-                        action.variant === "danger"
-                          ? "text-danger hover:bg-danger/10"
-                          : ""
-                      )}
-                      disabled={action.disabled?.(row)}
-                      onClick={() => action.onClick(row)}
-                    >
-                      {action.icon && <action.icon className="mr-1 h-3 w-3" />}
-                      {action.label}
-                    </Button>
-                  ))}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="text-primary hover:bg-primary/10 h-7 px-2 text-xs"
-                    onClick={() => openEdit(row)}
-                  >
-                    <Edit2 className="mr-1 h-3 w-3" />
-                    Edit
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="text-danger hover:bg-danger/10 h-7 w-7"
-                    title="Delete item"
-                    onClick={() => {
-                      if (confirm("Delete this item?")) {
-                        deleteMutation.mutate(row.id);
-                      }
-                    }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
+                {showActions && (
+                  <div className="flex items-center gap-1.5 sm:justify-end">
+                    {visibleRowActions.map((action, i) => (
+                      <Button
+                        key={i}
+                        size="sm"
+                        variant={action.variant === "danger" ? "ghost" : "outline"}
+                        className={cn(
+                          "h-7 px-2 text-xs",
+                          action.variant === "danger"
+                            ? "text-danger hover:bg-danger/10"
+                            : ""
+                        )}
+                        disabled={action.disabled?.(row)}
+                        onClick={() => action.onClick(row)}
+                      >
+                        {action.icon && <action.icon className="mr-1 h-3 w-3" />}
+                        {action.label}
+                      </Button>
+                    ))}
+                    {canUpdate && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-primary hover:bg-primary/10 h-7 px-2 text-xs"
+                        onClick={() => openEdit(row)}
+                      >
+                        <Edit2 className="mr-1 h-3 w-3" />
+                        Edit
+                      </Button>
+                    )}
+                    {canDelete && (
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="text-danger hover:bg-danger/10 h-7 w-7"
+                        title="Delete item"
+                        onClick={() => {
+                          if (confirm("Delete this item?")) {
+                            deleteMutation.mutate(row.id);
+                          }
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                )}
               </div>
             ))}
           </div>

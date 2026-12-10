@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ResponsiveTable } from "@/components/ui/responsive-table";
 import { percentageBadgeVariant } from "./grade-badge";
 import { AppealDialog } from "./appeal-dialog";
+import { useFeatureFlag } from "@/features/settings/hooks/useFeatureFlag";
 import type { PublishedGradeItem } from "../types/grading.types";
 
 interface Props {
@@ -15,6 +16,7 @@ interface Props {
 
 export function GradeItemsTable({ items }: Props) {
   const [appealItem, setAppealItem] = useState<PublishedGradeItem | null>(null);
+  const appealsOn = useFeatureFlag("feature.grade_appeals");
 
   return (
     <>
@@ -66,7 +68,7 @@ export function GradeItemsTable({ items }: Props) {
             header: "",
             align: "right",
             cell: (g) =>
-              g.score != null ? (
+              appealsOn && g.score != null ? (
                 <Button
                   size="sm"
                   variant="ghost"

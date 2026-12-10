@@ -73,3 +73,10 @@ cp .env.example .env.local
 # 3. Run (backend must be up)
 npm run dev
 ```
+
+## SEO configuration
+
+Set `NEXT_PUBLIC_SITE_URL` to the public HTTPS origin before deploying. It is
+used to generate canonical metadata and the sitemap. The public landing page is
+indexable; authentication and signed-in LMS routes are marked noindex, and
+private route prefixes are excluded from `robots.txt`.

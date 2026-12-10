@@ -101,7 +101,11 @@ export function useUpdateModule(offeringId: string) {
       payload,
     }: {
       moduleId: string;
-      payload: { title: string; description: string };
+      payload: {
+        title?: string;
+        description?: string;
+        isPublished?: boolean;
+      };
     }) => updateModule(moduleId, payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["course-modules", offeringId] });

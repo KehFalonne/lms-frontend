@@ -5,7 +5,6 @@ import { AuthGate } from "@/components/layout/auth-gate";
 import { ResourceTable } from "@/features/admin/components/resource-table";
 import { get } from "@/lib/api/client";
 import type { ApiResponse } from "@/types/api.types";
-import { ADMIN_ROLES } from "@/lib/constants/routes";
 
 interface Faculty {
   id: string;
@@ -33,12 +32,15 @@ export default function DepartmentsPage() {
     })) ?? [];
 
   return (
-    <AuthGate requiredRoles={ADMIN_ROLES}>
+    <AuthGate requiredPermission="academics.view">
       <ResourceTable<Department>
         title="Departments"
         description="Departments within each faculty."
         endpoint="/departments/"
         queryKey="admin-departments"
+        createPermission="academics.manage"
+        updatePermission="academics.manage"
+        deletePermission="academics.manage"
         emptyIcon={School}
         columns={[
           { key: "code", header: "Code", render: (r) => <strong>{r.code}</strong> },

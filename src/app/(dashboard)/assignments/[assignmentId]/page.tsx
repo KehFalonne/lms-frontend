@@ -21,6 +21,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/error-state";
 import { Button } from "@/components/ui/button";
 import { SubmissionPanel } from "@/features/assignments/components/submission-panel";
+import { PeerReviewPanel } from "@/features/assignments/components/peer-review-panel";
 import { downloadFile } from "@/features/files/api/files.api";
 import {
   useAssignment,
@@ -79,7 +80,7 @@ function AssignmentDetailInner({
     <div className="mx-auto max-w-3xl">
       <Link
         href="/assignments"
-        className="text-muted-foreground hover:text-foreground hover:bg-muted/60 -ml-2 mb-4 inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-medium transition-colors"
+        className="text-muted-foreground hover:text-foreground hover:bg-muted/60 mb-4 -ml-2 inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-medium transition-colors"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden />
         All assignments
@@ -93,25 +94,25 @@ function AssignmentDetailInner({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5">
                 {submission ? (
-                  <span className="bg-success/10 text-success inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[9px] font-semibold uppercase tracking-widest ring-1 ring-success/20">
+                  <span className="bg-success/10 text-success ring-success/20 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[9px] font-semibold tracking-widest uppercase ring-1">
                     <CheckCircle2 className="h-3 w-3" aria-hidden />
                     Submitted
                   </span>
                 ) : (
-                  <span className="bg-info/10 text-info inline-flex items-center rounded-full px-2.5 py-0.5 text-[9px] font-semibold uppercase tracking-widest ring-1 ring-info/20">
+                  <span className="bg-info/10 text-info ring-info/20 inline-flex items-center rounded-full px-2.5 py-0.5 text-[9px] font-semibold tracking-widest uppercase ring-1">
                     Open
                   </span>
                 )}
                 <DuePill variant={due.variant} label={due.label} />
                 {assignment.allowLateSubmission && (
-                  <span className="text-muted-foreground inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide">
+                  <span className="text-muted-foreground bg-muted inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[9px] font-semibold tracking-wide uppercase">
                     <ShieldCheck className="h-3 w-3" aria-hidden />
                     Late allowed
                   </span>
                 )}
               </div>
 
-              <h1 className="mt-2.5 text-xl font-semibold leading-snug tracking-tight sm:text-2xl">
+              <h1 className="mt-2.5 text-xl leading-snug font-semibold tracking-tight sm:text-2xl">
                 {assignment.title}
               </h1>
               <p className="text-muted-foreground mt-1 flex items-center gap-1.5 text-xs">
@@ -123,10 +124,10 @@ function AssignmentDetailInner({
             {/* Score / points block */}
             <div className="flex shrink-0 items-center gap-4 sm:flex-col sm:gap-1 sm:text-right">
               <div>
-                <p className="text-muted-foreground text-[9px] font-semibold uppercase tracking-[0.16em]">
+                <p className="text-muted-foreground text-[9px] font-semibold tracking-[0.16em] uppercase">
                   Max score
                 </p>
-                <p className="text-2xl font-semibold leading-7 tabular-nums tracking-tight sm:text-3xl">
+                <p className="text-2xl leading-7 font-semibold tracking-tight tabular-nums sm:text-3xl">
                   {assignment.maxScore}
                 </p>
               </div>
@@ -134,7 +135,7 @@ function AssignmentDetailInner({
           </div>
 
           {/* Meta strip */}
-          <div className="border-border/60 mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t pt-4 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+          <div className="border-border/60 text-muted-foreground mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t pt-4 text-[10px] font-semibold tracking-[0.14em] uppercase">
             <span className="inline-flex items-center gap-1.5">
               <Upload className="h-3.5 w-3.5" aria-hidden />
               {assignment.submissionType.replace(/_/g, " ")}
@@ -151,11 +152,11 @@ function AssignmentDetailInner({
         {/* Description / questions */}
         {assignment.description && (
           <div className="border-border/60 border-t px-5 py-4 sm:px-6">
-            <h2 className="text-muted-foreground flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.18em]">
+            <h2 className="text-muted-foreground flex items-center gap-1.5 text-[10px] font-semibold tracking-[0.18em] uppercase">
               <FileText className="h-3.5 w-3.5" aria-hidden />
               Questions
             </h2>
-            <p className="mt-1.5 whitespace-pre-line text-sm leading-6 text-foreground/90">
+            <p className="text-foreground/90 mt-1.5 text-sm leading-6 whitespace-pre-line">
               {assignment.description}
             </p>
           </div>
@@ -164,7 +165,7 @@ function AssignmentDetailInner({
         {/* Question files */}
         {assignment.attachments?.length > 0 && (
           <div className="border-border/60 border-t px-5 py-4 sm:px-6">
-            <h2 className="text-muted-foreground flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.18em]">
+            <h2 className="text-muted-foreground flex items-center gap-1.5 text-[10px] font-semibold tracking-[0.18em] uppercase">
               <Paperclip className="h-3.5 w-3.5" aria-hidden />
               Question files
             </h2>
@@ -174,7 +175,7 @@ function AssignmentDetailInner({
                   key={att.id}
                   className="bg-muted/40 flex items-center justify-between gap-3 rounded-lg border px-3 py-2"
                 >
-                  <span className="min-w-0 flex items-center gap-2 text-sm">
+                  <span className="flex min-w-0 items-center gap-2 text-sm">
                     <FileText className="text-primary h-4 w-4 shrink-0" aria-hidden />
                     <span className="truncate">{att.originalName}</span>
                     <span className="text-muted-foreground shrink-0 text-xs">
@@ -198,11 +199,11 @@ function AssignmentDetailInner({
         {/* Instructions */}
         {assignment.instructions && (
           <div className="border-border/60 border-t px-5 py-4 sm:px-6">
-            <h2 className="text-muted-foreground flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.18em]">
+            <h2 className="text-muted-foreground flex items-center gap-1.5 text-[10px] font-semibold tracking-[0.18em] uppercase">
               <ListChecks className="h-3.5 w-3.5" aria-hidden />
               Instructions
             </h2>
-            <p className="mt-1.5 whitespace-pre-line text-sm leading-6 text-foreground/90">
+            <p className="text-foreground/90 mt-1.5 text-sm leading-6 whitespace-pre-line">
               {assignment.instructions}
             </p>
           </div>
@@ -211,6 +212,11 @@ function AssignmentDetailInner({
 
       {/* ── Submission flow ───────────────────────────────────────── */}
       <SubmissionPanel assignment={assignment} submission={submission} />
+      {assignment.peerReviewEnabled && (
+        <div className="mt-5">
+          <PeerReviewPanel assignmentId={assignment.id} />
+        </div>
+      )}
     </div>
   );
 }
@@ -232,8 +238,8 @@ function DuePill({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ring-1",
-        tone,
+        "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[9px] font-semibold tracking-wide uppercase ring-1",
+        tone
       )}
     >
       <Icon className="h-3 w-3" aria-hidden />

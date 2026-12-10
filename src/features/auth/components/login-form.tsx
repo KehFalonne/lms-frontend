@@ -33,7 +33,8 @@ export function LoginForm() {
           user.roles,
           Boolean(user.staffProfile),
           Boolean(user.studentProfile),
-          Boolean(user.isStaff)
+          Boolean(user.isStaff),
+          user.permissions
         )
       );
     } catch (err) {

@@ -8,11 +8,10 @@ import { ErrorState } from "@/components/ui/error-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TeachingCourseCard } from "@/features/lecturer/components/teaching-course-card";
 import { useMyTeachingCourses } from "@/features/lecturer/hooks/useLecturer";
-import { LECTURER_ROLES } from "@/lib/constants/routes";
 
 export default function LecturerCoursesPage() {
   return (
-    <AuthGate requiredRoles={LECTURER_ROLES}>
+    <AuthGate requiredPermission="courses.view">
       <CoursesContent />
     </AuthGate>
   );

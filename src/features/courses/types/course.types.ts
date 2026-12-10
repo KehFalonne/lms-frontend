@@ -76,6 +76,11 @@ export interface FullCourseOffering {
   publishedAt: string | null;
   enrolledCount: number;
   instructorCount: number;
+  instructors: Array<{
+    id: string;
+    fullName: string;
+    teachingRole: TeachingRoleType;
+  }>;
   createdAt: string;
   updatedAt: string;
 }
@@ -175,4 +180,35 @@ export interface BulkEnrollResult {
 
 export interface EnrollmentDecisionPayload {
   status: "ACTIVE" | "WITHDRAWN";
+}
+
+export interface StaffEnrollmentRecord {
+  id: string;
+  student: StudentEnrollmentUser;
+  courseOffering: {
+    id: string;
+    course: CourseSummary;
+    semester: SemesterSummary;
+    programme: ProgrammeSummary;
+    section: string;
+    capacity: number;
+    status: string;
+  };
+  status: EnrollmentStatus;
+  enrolledAt: string;
+  withdrawnAt: string | null;
+  completedAt: string | null;
+  finalStatus: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudentGradeSummary {
+  courseOfferingId: string;
+  courseCode: string;
+  courseTitle: string;
+  semester: string;
+  section: string;
+  percentage: string;
+  letterGrade: string;
 }

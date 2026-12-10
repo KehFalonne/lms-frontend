@@ -1,6 +1,7 @@
 "use client";
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
@@ -8,6 +9,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import {
   CheckCircle2,
+  Clock3,
   Download,
   ExternalLink,
   FileText,
@@ -20,7 +22,9 @@ import {
   X,
 } from "lucide-react";
   
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { GlassCard, TONE_CHIP } from "@/components/ui/glass-card";
 import { Input } from "@/components/ui/input";
 import { downloadFile, getDownloadUrl } from "@/features/files/api/files.api";
 import { useContentProgress, useMarkProgress } from "../hooks/useContent";
@@ -29,7 +33,21 @@ import type {
   ContentItemDetail,
   ContentType,
 } from "../types/content.types";
-import { isDirectVideoUrl, normalizeVideoUrl } from "../utils/video-url";
+import {
+  isDirectAudioUrl,
+  isDirectPdfUrl,
+  isDirectTextUrl,
+  isDirectVideoUrl,
+  normalizeFmaAudioUrl,
+  normalizeEmbedUrl,
+  normalizeVideoUrl,
+} from "../utils/video-url";
+import { sendContentHeartbeat } from "../api/content.api";
+import {
+  getYouTubeVideoId,
+  youtubeThumbnailUrl,
+} from "../utils/media-thumbnail";
+import { cn } from "@/lib/utils/cn";
 import {
   countTextMatches,
   highlightContentHtml,
@@ -47,6 +65,17 @@ const ICONS: Record<ContentType, typeof FileText> = {
   FILE: FileText,
 };
 
+const TYPE_TONES: Record<ContentType, string> = {
+  TEXT: TONE_CHIP.primary,
+  PDF: TONE_CHIP.warning,
+  DOCUMENT: TONE_CHIP.warning,
+  FILE: TONE_CHIP.warning,
+  VIDEO: TONE_CHIP.info,
+  AUDIO: TONE_CHIP.success,
+  LINK: TONE_CHIP.info,
+  EMBED: TONE_CHIP.primary,
+};
+
 interface Props {
   item: ContentItemDetail;
   offeringId: string;
@@ -60,22 +89,88 @@ export function ContentViewer({ item, offeringId }: Props) {
   const [localProgress, setLocalProgress] = useState(savedProgress);
   const progressStatus = progressQuery.data?.data.status ?? "NOT_STARTED";
   const isCompleted = progressStatus === "COMPLETED";
+  // Classify EMBED content the same way the backend does — direct media
+  // files are tracked like VIDEO/AUDIO, document previews complete on view,
+  // and hosted iframes (YouTube etc.) require dwell time.
+  const embedKind = (() => {
+    if (item.contentType !== "EMBED") return null;
+    const raw = getSafeExternalUrl(item.externalUrl) ?? "";
+    if (isDirectVideoUrl(raw) || isDirectAudioUrl(raw)) return "media";
+    // YouTube embeds are play-tracked via the IFrame API — treat as media.
+    if (getYouTubeVideoId(raw)) return "media";
+    if (isDirectPdfUrl(raw) || isDirectTextUrl(raw)) return "document";
+    return "iframe";
+  })();
+  const embedNeedsDwell = embedKind === "iframe";
+  // PDFs render in a browser viewer we can't introspect — require the
+  // preview to stay on screen for a minimum dwell instead.
+  const pdfNeedsDwell = item.contentType === "PDF";
+  const dwellTracked = embedNeedsDwell || pdfNeedsDwell;
+  const dwellSecondsRequired = embedNeedsDwell ? 60 : 30;
+  const [embedSeconds, setEmbedSeconds] = useState(0);
+  useEffect(() => {
+    if (!dwellTracked) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      // Only count dwell while the embedded frame is actually on screen —
+      // scrolling past it or having it hidden must not build progress.
+      const frame = document.querySelector("[data-embed-frame]");
+      if (!frame) return;
+      const rect = frame.getBoundingClientRect();
+      const onScreen =
+        rect.bottom > 0 &&
+        rect.top < window.innerHeight &&
+        rect.height > 0;
+      if (onScreen) {
+        setEmbedSeconds((seconds) => seconds + 1);
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [dwellTracked]);
+  // Dwell maps onto a 0–100 engagement percent (60s embeds / 30s PDFs = 100%).
+  const embedPercent = Math.min(
+    100,
+    (embedSeconds / dwellSecondsRequired) * 100
+  );
+
   const requiresTrackedMediaCompletion =
-    item.contentType === "VIDEO" || item.contentType === "AUDIO";
+    (item.contentType === "VIDEO" &&
+      (Boolean(item.fileId) || isDirectVideoUrl(item.externalUrl))) ||
+    (item.contentType === "AUDIO" &&
+      (Boolean(item.fileId) || isDirectAudioUrl(item.externalUrl))) ||
+    (item.contentType === "EMBED" && embedKind === "media");
   const requiresReadingCompletion = item.contentType === "TEXT";
   const requiresLinkOpen = item.contentType === "LINK";
   const requiresTrackedCompletion =
     requiresTrackedMediaCompletion || requiresReadingCompletion || requiresLinkOpen;
-  const requiresThreshold =
-    requiresReadingCompletion || (item.isRequired && requiresTrackedMediaCompletion);
+  // Keep in sync with ContentProgressView._completion_threshold (backend).
+  const completionThreshold = requiresLinkOpen
+    ? 100
+    : requiresReadingCompletion
+      ? 90
+      : requiresTrackedMediaCompletion
+        ? item.isRequired
+          ? 90
+          : 50
+        : embedNeedsDwell || pdfNeedsDwell
+          ? 100
+          : null;
+  const effectiveProgress = Math.max(localProgress, embedPercent);
   const canMarkComplete =
     !isCompleted &&
-    (!requiresTrackedCompletion ||
-      (requiresLinkOpen
-        ? localProgress >= 100
-        : requiresThreshold
-          ? localProgress >= 90
-          : true));
+    (completionThreshold === null || effectiveProgress >= completionThreshold);
+
+  // Engagement heartbeat — report ~30s of visible time every 30s so the
+  // backend accumulates real active-time (engaged_seconds) for this lesson.
+  useEffect(() => {
+    if (isCompleted) return;
+    const beat = () => {
+      if (document.visibilityState !== "visible") return;
+      void sendContentHeartbeat(item.id, 30).catch(() => {});
+    };
+    const timer = window.setInterval(beat, 30_000);
+    return () => window.clearInterval(timer);
+  }, [item.id, isCompleted]);
 
   useEffect(() => {
     setLocalProgress((previous) => Math.max(previous, savedProgress));
@@ -91,29 +186,43 @@ export function ContentViewer({ item, offeringId }: Props) {
 
   return (
     <div className="space-y-6 pb-24 sm:pb-20">
-      <div className="border-border bg-background rounded-lg border p-5">
-        <div className="text-muted-foreground flex items-center gap-2 text-sm">
-          <Icon className="h-4 w-4" />
-          <span>{item.contentType}</span>
-          {item.isRequired && (
-            <>
-              <span>·</span>
-              <span className="text-warning">Required</span>
-            </>
-          )}
+      {/* ── Lesson header ──────────────────────────────────────── */}
+      <GlassCard className="p-5 sm:p-6">
+        <div className="flex items-start gap-4">
+          <span
+            className={cn(
+              "flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ring-1",
+              TYPE_TONES[item.contentType] ?? TONE_CHIP.primary
+            )}
+          >
+            <Icon className="h-5 w-5" aria-hidden />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="primary">{item.contentType}</Badge>
+              {item.isRequired && <Badge variant="warning">Required</Badge>}
+              {isCompleted && <Badge variant="success">Completed</Badge>}
+            </div>
+            <h1 className="mt-2 text-xl font-semibold tracking-tight break-words sm:text-2xl">
+              {item.title}
+            </h1>
+            {item.description && (
+              <p className="text-muted-foreground mt-1.5 text-sm leading-6">
+                {item.description}
+              </p>
+            )}
+            {item.contentType === "TEXT" && item.body && (
+              <p className="text-muted-foreground mt-2 flex items-center gap-1.5 text-xs">
+                <Clock3 className="h-3.5 w-3.5" aria-hidden />
+                Estimated reading time: {getReadingTimeMinutes(item.body)} min
+              </p>
+            )}
+          </div>
         </div>
-        <h1 className="mt-2 text-xl font-semibold">{item.title}</h1>
-        {item.description && (
-          <p className="text-muted-foreground mt-2 text-sm">{item.description}</p>
-        )}
-        {item.contentType === "TEXT" && item.body && (
-          <p className="text-muted-foreground mt-3 text-xs">
-            Estimated reading time: {getReadingTimeMinutes(item.body)} min
-          </p>
-        )}
-      </div>
+      </GlassCard>
 
-      <div className="border-border bg-background rounded-lg border p-6">
+      {/* ── Lesson body ────────────────────────────────────────── */}
+      <GlassCard className="p-5 sm:p-7">
         <ContentBody
           item={item}
           progressPercent={localProgress}
@@ -130,47 +239,85 @@ export function ContentViewer({ item, offeringId }: Props) {
             });
           }}
         />
-      </div>
+      </GlassCard>
 
+      {/* ── Completion bar ─────────────────────────────────────── */}
       <div
         data-completion-actions
-        className="border-border bg-background/95 pb-safe fixed inset-x-0 bottom-0 z-30 border-t px-4 py-3 shadow-[0_-8px_24px_-20px_hsl(var(--foreground))] backdrop-blur md:left-60"
+        className="fixed inset-x-3 bottom-3 z-30 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-[24rem]"
       >
-        <div className="mx-auto flex max-w-5xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                {item.contentType}
-              </span>
-              {item.isRequired && (
-                <span className="text-warning bg-warning/10 rounded-full px-2 py-0.5 text-[11px] font-medium">
-                  Required
-                </span>
+        <div className="border-border bg-background/90 flex w-full flex-col gap-3 rounded-2xl border p-4 shadow-[0_16px_48px_-16px_hsl(var(--foreground)/0.4)] backdrop-blur-xl sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <span
+              className={cn(
+                "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1",
+                isCompleted ? TONE_CHIP.success : TONE_CHIP.primary
               )}
-              <span
-                className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                  isCompleted
-                    ? "bg-success/10 text-success"
-                    : "bg-muted text-muted-foreground"
-                }`}
-              >
-                {isCompleted ? "Completed" : "In progress"}
-              </span>
+            >
+              {isCompleted ? (
+                <CheckCircle2 className="h-5 w-5" aria-hidden />
+              ) : (
+                <Icon className="h-5 w-5" aria-hidden />
+              )}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="truncate text-sm font-semibold">
+                  {isCompleted ? "Lesson completed" : item.title}
+                </span>
+                {item.isRequired && !isCompleted && (
+                  <Badge variant="warning">Required</Badge>
+                )}
+                {isCompleted && <Badge variant="success">Completed</Badge>}
+              </div>
+              {!isCompleted && completionThreshold !== null && (
+                <div className="mt-1.5 flex items-center gap-2">
+                  <div
+                    className="bg-muted h-1.5 min-w-16 flex-1 overflow-hidden rounded-full"
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={effectiveProgress}
+                    aria-label="Lesson progress"
+                  >
+                    <div
+                      className="bg-primary h-full rounded-full transition-[width] duration-500"
+                      style={{
+                        width: `${Math.min(100, effectiveProgress)}%`,
+                      }}
+                    />
+                  </div>
+                  <span className="text-muted-foreground shrink-0 text-[11px] font-medium tabular-nums">
+                    {Math.round(effectiveProgress)}%
+                    {canMarkComplete
+                      ? " · ready"
+                      : ` · ${completionThreshold}% needed`}
+                  </span>
+                </div>
+              )}
+              {!isCompleted && completionThreshold === null && (
+                <p className="text-muted-foreground mt-0.5 text-[11px]">
+                  Completion records learning progress only — no academic marks.
+                </p>
+              )}
+              {requiresLinkOpen && !isCompleted && !canMarkComplete && (
+                <p className="text-muted-foreground mt-0.5 text-[11px]">
+                  Open the resource above to unlock completion.
+                </p>
+              )}
+              {embedNeedsDwell && !isCompleted && !canMarkComplete && (
+                <p className="text-muted-foreground mt-0.5 text-[11px]">
+                  Watch the embedded content for at least one minute to unlock
+                  completion.
+                </p>
+              )}
+              {pdfNeedsDwell && !isCompleted && !canMarkComplete && (
+                <p className="text-muted-foreground mt-0.5 text-[11px]">
+                  Keep the PDF preview open for at least 30 seconds to unlock
+                  completion.
+                </p>
+              )}
             </div>
-            {!isCompleted && !canMarkComplete && (
-              <p className="text-muted-foreground mt-1 text-xs">
-                {requiresLinkOpen
-                  ? "Open the resource to unlock completion."
-                  : requiresReadingCompletion
-                    ? `${localProgress}% read · reach 90% to complete.`
-                    : item.isRequired
-                      ? `${localProgress}% complete · reach 90% to finish.`
-                      : `${localProgress}% complete.`}
-              </p>
-            )}
-            <p className="text-muted-foreground mt-1 text-[11px]">
-              Completion records learning progress only; it does not award academic marks.
-            </p>
           </div>
           <Button
             type="button"
@@ -178,12 +325,17 @@ export function ContentViewer({ item, offeringId }: Props) {
               markProgress.mutate({
                 contentId: item.id,
                 status: "COMPLETED",
-                progressPercent: Math.max(localProgress, 100),
+                // Tracked content records the real percent reached; untracked
+                // types (PDF, files, embeds) complete by virtue of being viewed.
+                progressPercent:
+                  requiresTrackedCompletion || dwellTracked
+                    ? Math.max(effectiveProgress, completionThreshold ?? 0)
+                    : 100,
               })
             }
             loading={markProgress.isPending}
             disabled={!canMarkComplete || progressQuery.isLoading}
-            variant="primary"
+            variant={isCompleted ? "outline" : "primary"}
             size="sm"
             className="w-full shrink-0 sm:w-auto"
           >
@@ -213,10 +365,25 @@ function ContentBody({
     enabled: Boolean(item.fileId),
     staleTime: 8 * 60 * 1000,
   }).data;
+  const thumbnailUrl = useQuery({
+    queryKey: ["content-thumb-url", item.thumbnailFileId],
+    queryFn: () =>
+      getDownloadUrl(item.thumbnailFileId!).then(
+        (response) => response.data.downloadUrl
+      ),
+    enabled: Boolean(item.thumbnailFileId),
+    staleTime: 8 * 60 * 1000,
+  }).data;
+  const rawExternalUrl = getSafeExternalUrl(item.externalUrl);
   const externalUrl =
-    item.contentType === "VIDEO"
-      ? (fileUrl ?? normalizeVideoUrl(item.externalUrl))
-      : (fileUrl ?? getSafeExternalUrl(item.externalUrl));
+    fileUrl ??
+    (item.contentType === "VIDEO"
+      ? normalizeVideoUrl(item.externalUrl)
+      : item.contentType === "EMBED"
+        ? normalizeEmbedUrl(item.externalUrl)
+        : item.contentType === "AUDIO"
+          ? normalizeFmaAudioUrl(item.externalUrl) ?? rawExternalUrl
+        : rawExternalUrl);
 
   switch (item.contentType) {
     case "TEXT":
@@ -235,6 +402,7 @@ function ContentBody({
           <DirectVideoPlayer
             src={externalUrl}
             title={item.title}
+            poster={thumbnailUrl ?? youtubeThumbnailUrl(item.externalUrl)}
             progressPercent={progressPercent}
             onProgress={onProgress}
           />
@@ -242,16 +410,31 @@ function ContentBody({
       }
       if (externalUrl) {
         return (
-          <div className="aspect-video w-full overflow-hidden rounded-md bg-black">
-            <iframe
-              src={externalUrl}
-              title={item.title}
-              className="h-full w-full"
-              referrerPolicy="strict-origin-when-cross-origin"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
+          <div className="space-y-3">
+            <div className="aspect-video w-full overflow-hidden rounded-md bg-black">
+              <iframe
+                src={externalUrl}
+                title={item.title}
+                className="h-full w-full"
+                loading="lazy"
+                referrerPolicy="strict-origin-when-cross-origin"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+              />
+            </div>
+            <ExternalResourceLink
+              url={rawExternalUrl ?? externalUrl}
+              label="If playback is blocked, open the video on its original site."
             />
           </div>
+        );
+      }
+      if (rawExternalUrl) {
+        return (
+          <ExternalResourceCard
+            url={rawExternalUrl}
+            message="This link is not a supported video embed or direct video file. Open it on its original site, or use a supported player link or direct video-file URL."
+          />
         );
       }
       return (
@@ -260,23 +443,121 @@ function ContentBody({
 
     case "EMBED":
       if (externalUrl) {
-        return (
-          <div className="aspect-video w-full overflow-hidden rounded-md bg-black">
-            <iframe
+        if (isDirectVideoUrl(externalUrl)) {
+          return (
+            <DirectVideoPlayer
               src={externalUrl}
               title={item.title}
-              className="h-full w-full"
-              referrerPolicy="strict-origin-when-cross-origin"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
+              poster={thumbnailUrl ?? youtubeThumbnailUrl(item.externalUrl)}
+              progressPercent={progressPercent}
+              onProgress={onProgress}
+            />
+          );
+        }
+        if (isDirectAudioUrl(externalUrl)) {
+          return (
+            <div className="space-y-3">
+              <AudioPlayer
+                src={externalUrl}
+                title={item.title}
+                progressPercent={progressPercent}
+                onProgress={onProgress}
+                chapters={item.chapters ?? []}
+                mimeType={item.fileMimeType ?? undefined}
+              />
+              {rawExternalUrl && rawExternalUrl !== externalUrl && (
+                <ExternalResourceLink
+                  url={rawExternalUrl}
+                  label="View track details and license:"
+                />
+              )}
+            </div>
+          );
+        }
+        if (isDirectPdfUrl(externalUrl)) {
+          return (
+            <div className="space-y-3">
+              <div className="border-border h-[70vh] min-h-[480px] overflow-hidden rounded-md border">
+                <iframe
+                  src={externalUrl}
+                  title={item.title}
+                  className="h-full w-full"
+                  loading="lazy"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                />
+              </div>
+              <ExternalResourceLink
+                url={rawExternalUrl ?? externalUrl}
+                label="If the PDF preview is unavailable, open the source:"
+              />
+            </div>
+          );
+        }
+        if (isDirectTextUrl(externalUrl)) {
+          return (
+            <div className="space-y-3">
+              <iframe
+                src={externalUrl}
+                title={item.title}
+                className="border-border h-[70vh] min-h-[320px] w-full rounded-md border bg-background"
+                loading="lazy"
+                sandbox=""
+                referrerPolicy="strict-origin-when-cross-origin"
+              />
+              <ExternalResourceLink
+                url={rawExternalUrl ?? externalUrl}
+                label="If the text preview is unavailable, open the source:"
+              />
+            </div>
+          );
+        }
+        const ytId =
+          getYouTubeVideoId(externalUrl) ?? getYouTubeVideoId(rawExternalUrl);
+        if (ytId) {
+          return (
+            <YouTubeEmbedPlayer
+              videoId={ytId}
+              embedUrl={externalUrl ?? rawExternalUrl}
+              title={item.title}
+              progressPercent={progressPercent}
+              onProgress={onProgress}
+            />
+          );
+        }
+        return (
+          <div className="space-y-3">
+            <div
+              data-embed-frame
+              className="aspect-video w-full overflow-hidden rounded-md bg-black"
+            >
+              <iframe
+                src={externalUrl}
+                title={item.title}
+                className="h-full w-full"
+                loading="lazy"
+                referrerPolicy="strict-origin-when-cross-origin"
+                allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                allowFullScreen
+              />
+            </div>
+            <ExternalResourceLink
+              url={rawExternalUrl ?? externalUrl}
+              label="If this embed is blocked by your browser, open it on its original site."
             />
           </div>
         );
       }
-      return <p className="text-muted-foreground text-sm">No video source available.</p>;
+      return rawExternalUrl ? (
+        <ExternalResourceCard
+          url={rawExternalUrl}
+          message="This website does not provide an embeddable player. Open it on its original site, or add it as a Link resource."
+        />
+      ) : (
+        <p className="text-muted-foreground text-sm">No valid embed source available.</p>
+      );
 
     case "AUDIO":
-      return externalUrl ? (
+      return externalUrl && (isDirectAudioUrl(externalUrl) || Boolean(item.fileId)) ? (
         <div className="space-y-3">
           {item.fileName && (
             <p className="text-muted-foreground text-xs">
@@ -292,6 +573,12 @@ function ContentBody({
             chapters={item.chapters ?? []}
             mimeType={item.fileMimeType ?? undefined}
           />
+          {rawExternalUrl && rawExternalUrl !== externalUrl && (
+            <ExternalResourceLink
+              url={rawExternalUrl}
+              label="View track details and license:"
+            />
+          )}
           {item.transcript?.trim() && (
             <details className="border-border rounded-md border p-4">
               <summary className="cursor-pointer text-sm font-medium">
@@ -313,13 +600,18 @@ function ContentBody({
             </Button>
           )}
         </div>
+      ) : rawExternalUrl ? (
+        <ExternalResourceCard
+          url={rawExternalUrl}
+          message="This link is not a direct audio file, so it cannot play in the audio player. Paste a direct audio-file URL or upload the audio."
+        />
       ) : (
         <p className="text-muted-foreground text-sm">No audio source available.</p>
       );
 
     case "PDF":
       return externalUrl ? (
-        <div className="space-y-3">
+        <div data-embed-frame className="space-y-3">
           {item.fileName && (
             <p className="text-muted-foreground text-xs">
               {item.fileName}
@@ -490,7 +782,28 @@ function TextLessonBody({
     moved: boolean;
   } | null>(null);
   const saveScrollTimer = useRef<number | null>(null);
+  const elapsedMsRef = useRef(0);
   onProgressRef.current = onProgress;
+
+  // Estimated reading time from word count (~200 wpm), floored at 30s.
+  const estimatedReadingMs = useMemo(() => {
+    const text = (body || "")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    const words = text ? text.split(" ").length : 0;
+    return Math.max(30_000, (words / 200) * 60_000);
+  }, [body]);
+
+  // Accumulate visible time only — background tabs don't count as reading.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        elapsedMsRef.current += 1000;
+      }
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, []);
 
   useEffect(() => {
     const savedNote = window.localStorage.getItem(`lesson-note-${storageKey}`) ?? "";
@@ -700,10 +1013,18 @@ function TextLessonBody({
       const articleTop = rect.top + window.scrollY;
       const articleHeight = Math.max(article.scrollHeight, rect.height);
       const viewportBottom = window.scrollY + window.innerHeight;
-      const percent = Math.max(
+      const scrollPercent = Math.max(
         0,
         Math.min(100, Math.round(((viewportBottom - articleTop) / articleHeight) * 100))
       );
+      // Progress requires BOTH reaching the scroll depth AND spending the
+      // estimated reading time on the page — scrolling to the bottom in two
+      // seconds no longer completes the lesson.
+      const timePercent = Math.min(
+        100,
+        Math.round((elapsedMsRef.current / estimatedReadingMs) * 100)
+      );
+      const percent = Math.min(scrollPercent, timePercent);
       if (
         percent >= lastReported.current + 5 ||
         (percent === 100 && lastReported.current < 100)
@@ -1038,6 +1359,44 @@ function getSafeExternalUrl(value: string | null | undefined): string | null {
   }
 }
 
+function ExternalResourceLink({ url, label }: { url: string; label: string }) {
+  return (
+    <p className="text-muted-foreground text-sm">
+      {label}{" "}
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-primary underline underline-offset-2"
+      >
+        Open resource
+      </a>
+    </p>
+  );
+}
+
+function ExternalResourceCard({ url, message }: { url: string; message: string }) {
+  return (
+    <div className="border-border bg-surface/40 max-w-2xl space-y-3 rounded-xl border p-5">
+      <div>
+        <p className="text-sm font-semibold">External resource</p>
+        <p className="text-muted-foreground mt-1 text-xs">{getUrlHost(url)}</p>
+        <p className="text-muted-foreground mt-2 text-sm">{message}</p>
+      </div>
+      <p className="text-muted-foreground break-all text-xs">{url}</p>
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="bg-primary text-primary-foreground inline-flex min-h-10 items-center gap-2 rounded-lg px-4 text-sm font-medium"
+      >
+        <ExternalLink className="h-4 w-4" aria-hidden />
+        Open resource
+      </a>
+    </div>
+  );
+}
+
 function getUrlHost(value: string): string {
   try {
     return new URL(value).hostname.replace(/^www\./, "");
@@ -1046,14 +1405,212 @@ function getUrlHost(value: string): string {
   }
 }
 
+type YTPlayer = {
+  getPlayerState: () => number;
+  getCurrentTime: () => number;
+  getDuration: () => number;
+  seekTo: (seconds: number, allowSeekAhead: boolean) => void;
+  destroy: () => void;
+};
+
+/**
+ * YouTube embed with real playback tracking via the IFrame API.
+ * Progress only accumulates while the video state is PLAYING, and only
+ * forward-watch deltas ≤2s count (seeks are ignored) — same rules as
+ * DirectVideoPlayer.
+ */
+function YouTubeEmbedPlayer({
+  videoId,
+  embedUrl,
+  title,
+  progressPercent,
+  onProgress,
+}: {
+  videoId: string;
+  embedUrl: string | null;
+  title: string;
+  progressPercent: number;
+  onProgress: (progressPercent: number) => void;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const playerRef = useRef<YTPlayer | null>(null);
+  const [apiFailed, setApiFailed] = useState(false);
+  const tracked = useRef(progressPercent);
+  const lastPos = useRef(0);
+  const lastSaved = useRef(progressPercent);
+  const hasResumed = useRef(false);
+  const isReady = useRef(false);
+  const onProgressRef = useRef(onProgress);
+  onProgressRef.current = onProgress;
+
+  useEffect(() => {
+    setApiFailed(false);
+    let cancelled = false;
+    let fallbackTimer: number | undefined;
+
+    const boot = () => {
+      const YT = (window as unknown as { YT?: any }).YT;
+      if (
+        cancelled ||
+        !containerRef.current ||
+        !YT?.Player ||
+        playerRef.current
+      ) {
+        return;
+      }
+      isReady.current = false;
+      playerRef.current = new YT.Player(containerRef.current, {
+        videoId,
+        width: "100%",
+        height: "100%",
+        playerVars: { rel: 0, modestbranding: 1, playsinline: 1 },
+        events: {
+          onReady: (event: {
+            target: YTPlayer & {
+              getDuration?: () => number;
+              getIframe?: () => HTMLIFrameElement;
+            };
+          }) => {
+            isReady.current = true;
+            // The API injects its own iframe — force it to fill the
+            // aspect-video container instead of its default size.
+            const iframe = event.target.getIframe?.();
+            if (iframe) {
+              iframe.style.width = "100%";
+              iframe.style.height = "100%";
+              iframe.style.border = "0";
+              iframe.style.display = "block";
+            }
+            const duration = event.target.getDuration?.() ?? 0;
+            if (
+              !hasResumed.current &&
+              progressPercent > 0 &&
+              progressPercent < 100 &&
+              duration > 0
+            ) {
+              event.target.seekTo((duration * progressPercent) / 100, true);
+              hasResumed.current = true;
+            }
+          },
+        },
+      }) as unknown as YTPlayer;
+    };
+
+    const w = window as unknown as {
+      YT?: { Player?: unknown };
+      onYouTubeIframeAPIReady?: () => void;
+    };
+    if (w.YT?.Player) {
+      boot();
+    } else {
+      if (!document.getElementById("yt-iframe-api")) {
+        const tag = document.createElement("script");
+        tag.id = "yt-iframe-api";
+        tag.src = "https://www.youtube.com/iframe_api";
+        document.head.appendChild(tag);
+      }
+      const previous = w.onYouTubeIframeAPIReady;
+      w.onYouTubeIframeAPIReady = () => {
+        previous?.();
+        boot();
+      };
+    }
+    // If the API never loads (blocked network), fall back to a plain iframe.
+    fallbackTimer = window.setTimeout(() => {
+      if (!playerRef.current && !cancelled) setApiFailed(true);
+    }, 8000);
+
+    return () => {
+      cancelled = true;
+      if (fallbackTimer) window.clearTimeout(fallbackTimer);
+      try {
+        playerRef.current?.destroy();
+      } catch {
+        /* already destroyed */
+      }
+      playerRef.current = null;
+      isReady.current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [videoId]);
+
+  // Poll once per second: accumulate only while PLAYING.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const player = playerRef.current;
+      const YT = (window as unknown as { YT?: any }).YT;
+      if (!player || !YT?.PlayerState || !isReady.current) return;
+      if (typeof player.getPlayerState !== "function") return;
+      const state = player.getPlayerState();
+      const current = player.getCurrentTime();
+      if (state === YT.PlayerState.PLAYING) {
+        const delta = current - lastPos.current;
+        lastPos.current = current;
+        const duration = player.getDuration();
+        if (!Number.isFinite(duration) || duration <= 0) return;
+        if (delta > 0 && delta <= 2) {
+          tracked.current = Math.min(
+            100,
+            tracked.current + (delta / duration) * 100
+          );
+          const percent = Math.round(tracked.current);
+          if (percent >= lastSaved.current + 5 || percent === 100) {
+            lastSaved.current = percent;
+            onProgressRef.current(percent);
+          }
+        }
+      } else {
+        lastPos.current = current;
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    tracked.current = Math.max(tracked.current, progressPercent);
+    lastSaved.current = Math.max(lastSaved.current, progressPercent);
+  }, [progressPercent]);
+
+  if (apiFailed && embedUrl) {
+    return (
+      <div className="space-y-3">
+        <div
+          data-embed-frame
+          className="aspect-video w-full overflow-hidden rounded-md bg-black"
+        >
+          <iframe
+            src={embedUrl}
+            title={title}
+            className="h-full w-full"
+            loading="lazy"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+          />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    // YT.Player replaces the inner div with its own iframe — keep the
+    // aspect-ratio wrapper outside so the shape survives.
+    <div className="aspect-video w-full overflow-hidden rounded-md bg-black">
+      <div ref={containerRef} className="h-full w-full" aria-label={title} />
+    </div>
+  );
+}
+
 function DirectVideoPlayer({
   src,
   title,
+  poster,
   progressPercent,
   onProgress,
 }: {
   src: string;
   title: string;
+  poster?: string | null;
   progressPercent: number;
   onProgress: (progressPercent: number) => void;
 }) {
@@ -1063,6 +1620,8 @@ function DirectVideoPlayer({
   const [playbackRate, setPlaybackRate] = useState(1);
   const lastSavedProgress = useRef(progressPercent);
   const hasResumed = useRef(false);
+  const lastPosition = useRef(0);
+  const trackedProgress = useRef(progressPercent);
 
   function changePlaybackRate(value: string) {
     const rate = Number(value);
@@ -1076,6 +1635,16 @@ function DirectVideoPlayer({
         <p className="font-medium">This video could not be loaded.</p>
         <p className="mt-1 text-sm">
           The video may be unavailable or the server may not allow playback.
+        </p>
+        <p className="mt-2 text-sm">
+          <a
+            href={src}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-foreground underline underline-offset-2"
+          >
+            Open video source
+          </a>
         </p>
         <button
           type="button"
@@ -1103,6 +1672,7 @@ function DirectVideoPlayer({
         <video
           ref={videoRef}
           src={src}
+          poster={poster ?? undefined}
           controls
           preload="metadata"
           playsInline
@@ -1120,14 +1690,24 @@ function DirectVideoPlayer({
                 (event.currentTarget.duration * progressPercent) / 100;
               hasResumed.current = true;
             }
+            lastPosition.current = event.currentTarget.currentTime;
           }}
           onTimeUpdate={(event) => {
             const duration = event.currentTarget.duration;
             if (!Number.isFinite(duration) || duration <= 0) return;
-            const percent = Math.min(
-              100,
-              Math.round((event.currentTarget.currentTime / duration) * 100)
-            );
+            const current = event.currentTarget.currentTime;
+            const forwardSeconds = current - lastPosition.current;
+            lastPosition.current = current;
+            // Count only genuine forward playback. timeupdate fires several
+            // times per second, so a delta beyond ~2s means the user seeked —
+            // don't credit skipped content as watched.
+            if (forwardSeconds > 0 && forwardSeconds <= 2) {
+              trackedProgress.current = Math.min(
+                100,
+                trackedProgress.current + (forwardSeconds / duration) * 100
+              );
+            }
+            const percent = Math.round(trackedProgress.current);
             if (percent >= lastSavedProgress.current + 5 || percent === 100) {
               lastSavedProgress.current = percent;
               onProgress(percent);
@@ -1194,6 +1774,7 @@ function AudioPlayer({
   const chapterSeekTarget = useRef<number | null>(null);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [currentProgress, setCurrentProgress] = useState(progressPercent);
+  const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
     setCurrentProgress(progressPercent);
@@ -1201,6 +1782,7 @@ function AudioPlayer({
     trackedProgress.current = progressPercent;
     lastPlaybackPosition.current = null;
     hasResumed.current = false;
+    setHasError(false);
   }, [src]);
 
   useEffect(() => {
@@ -1235,6 +1817,7 @@ function AudioPlayer({
         preload="metadata"
         className="w-full"
         aria-label={title}
+        onError={() => setHasError(true)}
         onLoadedMetadata={(event) => {
           if (!hasResumed.current && progressPercent > 0 && progressPercent < 100) {
             const duration = event.currentTarget.duration;
@@ -1260,7 +1843,9 @@ function AudioPlayer({
           lastPlaybackPosition.current = event.currentTarget.currentTime;
           if (previousPosition === null) return;
           const forwardSeconds = event.currentTarget.currentTime - previousPosition;
-          if (forwardSeconds <= 0) return;
+          // Same rule as video: only genuine forward playback counts. A delta
+          // beyond ~2s means the user seeked — don't credit skipped audio.
+          if (forwardSeconds <= 0 || forwardSeconds > 2) return;
           trackedProgress.current = Math.min(
             100,
             trackedProgress.current + (forwardSeconds / duration) * 100
@@ -1301,6 +1886,12 @@ function AudioPlayer({
           />
         </div>
       </div>
+      {hasError && (
+        <ExternalResourceCard
+          url={src}
+          message="This audio source could not be played here. Open it directly or upload a supported audio file."
+        />
+      )}
       <div className="flex items-center justify-end gap-2">
         <label
           htmlFor={`audio-playback-rate-${title}`}

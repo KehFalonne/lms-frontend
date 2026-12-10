@@ -1,17 +1,37 @@
 "use client";
 import { use, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, AlertCircle, Lock, MessageSquare, Pin } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  Lock,
+  MessageSquare,
+  MoreHorizontal,
+  Pin,
+  PinOff,
+  Trash2,
+} from "lucide-react";
 
 import { Avatar } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
+import { Textarea } from "@/components/ui/textarea";
 import { ChatInput } from "@/features/discussions/components/chat-input";
 import { ChatMessage } from "@/features/discussions/components/chat-message";
 import { DateDivider, dateKey } from "@/features/discussions/components/date-divider";
-import { useTopic, useTopicPosts } from "@/features/discussions/hooks/useDiscussions";
+import {
+  useDeletePost,
+  useDeleteTopic,
+  useTopic,
+  useTopicPosts,
+  useUpdatePost,
+  useUpdateTopic,
+} from "@/features/discussions/hooks/useDiscussions";
 import { relativeTime } from "@/lib/utils/format";
+import { ADMIN_ROLES } from "@/lib/constants/routes";
 import { useAuthStore } from "@/stores/auth.store";
 import type { DiscussionPost } from "@/features/discussions/types/discussion.types";
 
@@ -21,14 +41,34 @@ export default function TopicDetailPage({
   params: Promise<{ courseId: string; topicId: string }>;
 }) {
   const { courseId, topicId } = use(params);
+  const router = useRouter();
   const topicQ = useTopic(topicId);
   const postsQ = useTopicPosts(topicId);
 
   const currentUser = useAuthStore((s) => s.user);
   const [replyTo, setReplyTo] = useState<DiscussionPost | null>(null);
+  const [editingPost, setEditingPost] = useState<DiscussionPost | null>(null);
+  const [editBody, setEditBody] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const topic = topicQ.data?.data;
-  const posts = postsQ.data?.data ?? [];
+  const posts = useMemo(() => postsQ.data?.data ?? [], [postsQ.data]);
+
+  const isAdmin =
+    Boolean(currentUser?.isSuperuser) ||
+    (currentUser?.roles ?? []).some((r) =>
+      (ADMIN_ROLES as readonly string[]).includes(r)
+    );
+  // Lecturers/staff carry is_staff; admins carry admin roles.
+  const canModerate = Boolean(
+    currentUser && (currentUser.isStaff || currentUser.isSuperuser || isAdmin)
+  );
+  const isTopicAuthor = topic?.createdBy?.id === currentUser?.id;
+
+  const updateTopic = useUpdateTopic(topicId);
+  const deleteTopic = useDeleteTopic();
+  const updatePost = useUpdatePost(topicId);
+  const deletePost = useDeletePost(topicId);
 
   // ── Auto-scroll to bottom on new post ────────────────────────────
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -49,6 +89,31 @@ export default function TopicDetailPage({
     for (const p of posts) m.set(p.id, p);
     return m;
   }, [posts]);
+
+  const handleDeleteTopic = () => {
+    if (!window.confirm("Delete this topic and all its replies?")) return;
+    deleteTopic.mutate(topicId, {
+      onSuccess: () => router.push(`/courses/${courseId}/discussions`),
+    });
+  };
+
+  const handleDeletePost = (post: DiscussionPost) => {
+    if (!window.confirm("Delete this message?")) return;
+    deletePost.mutate(post.id);
+  };
+
+  const openEditPost = (post: DiscussionPost) => {
+    setEditingPost(post);
+    setEditBody(post.body);
+  };
+
+  const saveEditPost = () => {
+    if (!editingPost || !editBody.trim()) return;
+    updatePost.mutate(
+      { postId: editingPost.id, body: editBody.trim() },
+      { onSuccess: () => setEditingPost(null) }
+    );
+  };
 
   // ── Loading ──────────────────────────────────────────────────────
   if (topicQ.isLoading || postsQ.isLoading) {
@@ -83,6 +148,8 @@ export default function TopicDetailPage({
 
   if (!topic) return <ErrorState title="Topic not found" />;
 
+  const showTopicMenu = isTopicAuthor || canModerate;
+
   return (
     <div className="-mx-4 -my-4 flex h-[calc(100vh-8rem)] flex-col sm:-mx-6 sm:-my-6">
       {/* ── Header ─────────────────────────────────────────────────── */}
@@ -112,12 +179,91 @@ export default function TopicDetailPage({
             {topic.isLocked && (
               <Lock className="text-muted-foreground h-3.5 w-3.5 shrink-0" aria-hidden />
             )}
+            {topic.isEdited && (
+              <span className="text-muted-foreground text-[10px] italic">edited</span>
+            )}
           </div>
           <p className="text-muted-foreground truncate text-[10px] font-semibold uppercase tracking-[0.16em]">
             <span className="tabular-nums">{posts.length}</span>{" "}
             {posts.length === 1 ? "message" : "messages"}
+            {topic.createdBy && (
+              <>
+                {" "}· {topic.createdBy.firstName} {topic.createdBy.lastName} ·{" "}
+                {relativeTime(topic.createdAt)}
+              </>
+            )}
           </p>
         </div>
+
+        {showTopicMenu && (
+          <div className="relative shrink-0">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9"
+              aria-label="Topic options"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((o) => !o)}
+            >
+              <MoreHorizontal className="h-4 w-4" aria-hidden />
+            </Button>
+            {menuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-10"
+                  onClick={() => setMenuOpen(false)}
+                  aria-hidden
+                />
+                <div className="border-border bg-background absolute right-0 z-20 mt-1 w-48 overflow-hidden rounded-xl border shadow-lg">
+                  {canModerate && (
+                    <>
+                      <button
+                        type="button"
+                        className="hover:bg-muted flex w-full items-center gap-2 px-3 py-2 text-left text-sm"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          updateTopic.mutate({ isPinned: !topic.isPinned });
+                        }}
+                      >
+                        {topic.isPinned ? (
+                          <PinOff className="h-4 w-4" aria-hidden />
+                        ) : (
+                          <Pin className="h-4 w-4" aria-hidden />
+                        )}
+                        {topic.isPinned ? "Unpin topic" : "Pin topic"}
+                      </button>
+                      <button
+                        type="button"
+                        className="hover:bg-muted flex w-full items-center gap-2 px-3 py-2 text-left text-sm"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          updateTopic.mutate({ isLocked: !topic.isLocked });
+                        }}
+                      >
+                        <Lock className="h-4 w-4" aria-hidden />
+                        {topic.isLocked ? "Unlock topic" : "Lock topic"}
+                      </button>
+                      <div className="border-border border-t" />
+                    </>
+                  )}
+                  {(isTopicAuthor || canModerate) && (
+                    <button
+                      type="button"
+                      className="hover:bg-muted flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-danger"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        handleDeleteTopic();
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden />
+                      Delete topic
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )}
       </header>
 
       {/* ── Messages ───────────────────────────────────────────────── */}
@@ -146,6 +292,9 @@ export default function TopicDetailPage({
                 <span className="bg-primary/10 text-primary rounded-full px-2 py-0.5 text-[8px] font-semibold uppercase tracking-widest ring-1 ring-primary/20">
                   Topic
                 </span>
+                {topic.isEdited && (
+                  <span className="text-muted-foreground text-[10px] italic">edited</span>
+                )}
                 <span className="text-muted-foreground text-[10px]">
                   {relativeTime(topic.createdAt)}
                 </span>
@@ -165,7 +314,15 @@ export default function TopicDetailPage({
           />
         ) : (
           <div className="mx-auto max-w-3xl">
-            {renderMessages(posts, postsById, currentUser?.id, setReplyTo)}
+            {renderMessages(
+              posts,
+              postsById,
+              currentUser?.id,
+              setReplyTo,
+              canModerate,
+              openEditPost,
+              handleDeletePost
+            )}
           </div>
         )}
       </div>
@@ -183,6 +340,39 @@ export default function TopicDetailPage({
           onCancelReply={() => setReplyTo(null)}
         />
       )}
+
+      {/* ── Edit post dialog ──────────────────────────────────────── */}
+      <Dialog
+        open={!!editingPost}
+        onClose={() => !updatePost.isPending && setEditingPost(null)}
+        title="Edit message"
+        size="lg"
+        footer={
+          <>
+            <Button
+              variant="outline"
+              onClick={() => setEditingPost(null)}
+              disabled={updatePost.isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={saveEditPost}
+              loading={updatePost.isPending}
+              disabled={!editBody.trim()}
+            >
+              Save changes
+            </Button>
+          </>
+        }
+      >
+        <Textarea
+          value={editBody}
+          onChange={(e) => setEditBody(e.target.value)}
+          rows={6}
+          placeholder="Edit your message..."
+        />
+      </Dialog>
     </div>
   );
 }
@@ -197,7 +387,10 @@ function renderMessages(
   posts: DiscussionPost[],
   postsById: Map<string, DiscussionPost>,
   currentUserId: string | undefined,
-  onReply: (post: DiscussionPost) => void
+  onReply: (post: DiscussionPost) => void,
+  canModerate: boolean,
+  onEdit: (post: DiscussionPost) => void,
+  onDelete: (post: DiscussionPost) => void
 ) {
   const elements: React.ReactNode[] = [];
   let prevDateKey = "";
@@ -226,7 +419,10 @@ function renderMessages(
         parentPost={post.parentPost ? (postsById.get(post.parentPost) ?? null) : null}
         isOwn={isOwn}
         grouped={grouped}
+        canModerate={canModerate}
         onReply={onReply}
+        onEdit={onEdit}
+        onDelete={onDelete}
       />
     );
 

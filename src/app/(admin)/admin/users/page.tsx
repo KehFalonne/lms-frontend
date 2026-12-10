@@ -23,20 +23,21 @@ import { Pagination } from "@/components/ui/pagination";
 import { Select } from "@/components/ui/select";
 import { UserFormDialog } from "@/features/admin/components/user-form-dialog";
 import { useAdminUsers } from "@/features/admin/hooks/useAdminUsers";
-import { ADMIN_ROLES } from "@/lib/constants/routes";
+import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useDebounce } from "@/hooks/useDebounce";
 import { relativeTime } from "@/lib/utils/format";
 import { cn } from "@/lib/utils/cn";
 
 export default function AdminUsersPage() {
   return (
-    <AuthGate requiredRoles={ADMIN_ROLES}>
+    <AuthGate requiredPermission="users.view">
       <UsersContent />
     </AuthGate>
   );
 }
 
 function UsersContent() {
+  const { hasPermission } = useAuth();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
@@ -78,9 +79,11 @@ function UsersContent() {
           </p>
         </div>
 
-        <div className="self-start sm:self-auto">
-          <UserFormDialog />
-        </div>
+        {hasPermission("users.create") && (
+          <div className="self-start sm:self-auto">
+            <UserFormDialog />
+          </div>
+        )}
       </div>
 
       {/* ─── Search & Status Filter ─────────────────────────────── */}

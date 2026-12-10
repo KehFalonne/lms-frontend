@@ -126,7 +126,7 @@ export function AssessmentCard({ assessment }: { assessment: MyAssessment }) {
                 Score
               </p>
               <p className="text-xl leading-6 font-semibold tracking-tight tabular-nums">
-                {Number(last.percentage).toFixed(0)}%
+                {Number(last.percentage || 0).toFixed(0)}%
                 <span className="text-muted-foreground block text-[9px] leading-4 font-medium">
                   {last.totalScore}/{assessment.totalPoints}
                 </span>

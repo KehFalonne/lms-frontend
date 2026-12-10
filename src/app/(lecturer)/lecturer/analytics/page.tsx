@@ -22,11 +22,10 @@ import {
   GradeDistributionChart,
 } from "@/features/lecturer/components/analytics-panels";
 import { useLecturerAnalytics } from "@/features/lecturer/hooks/useLecturer";
-import { LECTURER_ROLES } from "@/lib/constants/routes";
 
 export default function LecturerAnalyticsPage() {
   return (
-    <AuthGate requiredRoles={LECTURER_ROLES}>
+    <AuthGate requiredPermission="analytics.view">
       <AnalyticsContent />
     </AuthGate>
   );

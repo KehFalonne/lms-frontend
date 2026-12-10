@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useProctoring } from "../hooks/useProctoring";
 import { ProctoringBanner } from "./proctoring-banner";
+import { useFeatureFlag } from "@/features/settings/hooks/useFeatureFlag";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -54,9 +55,11 @@ export function LiveAttempt({ attemptId }: LiveAttemptProps) {
   const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const initialized = useRef(false);
 
+  const platformProctoringOn = useFeatureFlag("feature.proctoring");
   const proctoring = useProctoring({
     attemptId,
     enabled:
+      platformProctoringOn &&
       !!attempt &&
       attempt.status === "IN_PROGRESS" &&
       attempt.proctoringEnabled &&
@@ -138,6 +141,7 @@ export function LiveAttempt({ attemptId }: LiveAttemptProps) {
   useEffect(() => {
     if (!attempt?.expiresAt) return;
     const target = new Date(attempt.expiresAt).getTime();
+    if (!Number.isFinite(target)) return;
 
     const tick = () => {
       const secs = Math.max(0, Math.floor((target - Date.now()) / 1000));
@@ -264,6 +268,19 @@ export function LiveAttempt({ attemptId }: LiveAttemptProps) {
         }}
         onEntered={() => setLockdownEntered(true)}
       />
+    );
+  }
+
+  if (attempt.questions.length === 0) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center px-4 text-center">
+        <Card className="max-w-md p-6">
+          <h2 className="text-lg font-semibold">No questions in this assessment</h2>
+          <p className="text-muted-foreground mt-2 text-sm">
+            This assessment has no questions yet. Please contact your lecturer.
+          </p>
+        </Card>
+      </div>
     );
   }
 

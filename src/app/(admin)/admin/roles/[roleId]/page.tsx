@@ -18,7 +18,7 @@ import {
   useSetRolePermissions,
   useUpdateRole,
 } from "@/features/admin/hooks/useAdminRoles";
-import { ADMIN_ROLES } from "@/lib/constants/routes";
+import { useAuth } from "@/features/auth/hooks/useAuth";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -28,7 +28,7 @@ export default function AdminRoleDetailPage({
   params: Promise<{ roleId: string }>;
 }) {
   return (
-    <AuthGate requiredRoles={ADMIN_ROLES}>
+    <AuthGate requiredPermission="roles.view">
       <RoleDetailContent params={params} />
     </AuthGate>
   );
@@ -36,6 +36,7 @@ export default function AdminRoleDetailPage({
 
 function RoleDetailContent({ params }: { params: Promise<{ roleId: string }> }) {
   const { roleId } = use(params);
+  const { hasPermission } = useAuth();
   const roleQ = useRole(roleId);
   const allPermsQ = usePermissions();
   const rolePermsQ = useRolePermissions(roleId);
@@ -79,6 +80,9 @@ function RoleDetailContent({ params }: { params: Promise<{ roleId: string }> }) 
 
   const permissions = allPermsQ.data?.data ?? [];
   const isSystem = role.isSystemRole;
+  const canUpdateRole = hasPermission("roles.update") && !isSystem;
+  const canManagePermissions =
+    hasPermission("roles.manage_permissions") && !isSystem;
 
   return (
     <div>
@@ -112,7 +116,7 @@ function RoleDetailContent({ params }: { params: Promise<{ roleId: string }> }) 
                   setMeta({ ...meta, name: e.target.value });
                   setDirty((d) => ({ ...d, meta: true }));
                 }}
-                disabled={isSystem}
+                disabled={!canUpdateRole}
               />
             </div>
             <div>
@@ -129,7 +133,7 @@ function RoleDetailContent({ params }: { params: Promise<{ roleId: string }> }) 
                 setDirty((d) => ({ ...d, meta: true }));
               }}
               rows={2}
-              disabled={isSystem}
+              disabled={!canUpdateRole}
             />
           </div>
           <div className="flex justify-end">
@@ -139,7 +143,7 @@ function RoleDetailContent({ params }: { params: Promise<{ roleId: string }> }) 
                   onSuccess: () => setDirty((d) => ({ ...d, meta: false })),
                 })
               }
-              disabled={!dirty.meta || isSystem}
+              disabled={!dirty.meta || !canUpdateRole}
               loading={updateRole.isPending}
             >
               <Save className="mr-1.5 h-4 w-4" />
@@ -166,7 +170,7 @@ function RoleDetailContent({ params }: { params: Promise<{ roleId: string }> }) 
                   onSuccess: () => setDirty((d) => ({ ...d, perms: false })),
                 })
               }
-              disabled={!dirty.perms || isSystem}
+              disabled={!dirty.perms || !canManagePermissions}
               loading={setPerms.isPending}
             >
               <Save className="mr-1.5 h-4 w-4" />
@@ -181,7 +185,7 @@ function RoleDetailContent({ params }: { params: Promise<{ roleId: string }> }) 
               setSelected(next);
               setDirty((d) => ({ ...d, perms: true }));
             }}
-            disabled={isSystem}
+            disabled={!canManagePermissions}
           />
 
           {isSystem && (

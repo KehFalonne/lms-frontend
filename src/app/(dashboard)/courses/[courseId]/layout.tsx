@@ -6,6 +6,7 @@ import { ArrowLeft, CalendarDays, Layers, UserCog, Users } from "lucide-react";
 import { AuthGate } from "@/components/layout/auth-gate";
 import { Tabs } from "@/components/ui/tabs";
 import { useCourse } from "@/features/courses/hooks/useCourses";
+import { useFeatureFlag } from "@/features/settings/hooks/useFeatureFlag";
 
 export default function CourseLayout({
   children,
@@ -30,6 +31,17 @@ function CourseLayoutInner({
 }) {
   const { courseId } = use(params);
   const { data } = useCourse(courseId);
+  const analyticsOn = useFeatureFlag("feature.student_analytics");
+  const discussionsOn = useFeatureFlag("feature.discussions");
+  const announcementsOn = useFeatureFlag("feature.announcements");
+  const featureOn = (key: string) =>
+    key === "feature.student_analytics"
+      ? analyticsOn
+      : key === "feature.discussions"
+        ? discussionsOn
+        : key === "feature.announcements"
+          ? announcementsOn
+          : true;
   const offering = data?.data;
   const base = `/courses/${courseId}`;
 
@@ -154,8 +166,15 @@ function CourseLayoutInner({
           { label: "Assignments", href: `${base}/assignments` },
           { label: "Assessments", href: `${base}/assessments` },
           { label: "Grades", href: `${base}/grades` },
-          { label: "Announcements", href: `${base}/announcements` },
-          { label: "Discussions", href: `${base}/discussions` },
+          ...(featureOn("feature.student_analytics")
+            ? [{ label: "Progress", href: `${base}/progress` }]
+            : []),
+          ...(featureOn("feature.announcements")
+            ? [{ label: "Announcements", href: `${base}/announcements` }]
+            : []),
+          ...(featureOn("feature.discussions")
+            ? [{ label: "Discussions", href: `${base}/discussions` }]
+            : []),
         ]}
       />
 

@@ -66,6 +66,7 @@ export interface AssessmentDetail {
   // ── Staff-only fields (missing when a student fetches the same endpoint) ──
   status?: "DRAFT" | "PUBLISHED" | "CLOSED" | "ARCHIVED";
   publishedAt?: string | null;
+  createdBy?: { id: string } | null;
   questionCount?: number;
   isCodeGated?: boolean;
   hasAccessCode?: boolean;
@@ -78,6 +79,21 @@ export interface AssessmentDetail {
   proctoringMode?: "LOGGING" | "LOCKDOWN";
   proctoringEnforcement?: "REVIEW_ONLY" | "AUTO_SUBMIT";
   invigilatorId?: string | null;
+}
+
+/** True when any CA-exam workflow feature is configured on the assessment. */
+export function isCaConfiguredAssessment(a: AssessmentDetail): boolean {
+  return Boolean(
+    a.isCodeGated ||
+      a.caOpensAt ||
+      a.caLastEntryAt ||
+      a.serveQuestionCount ||
+      a.randomizeQuestionOrder ||
+      a.proctoringEnabled ||
+      (a.proctoringMaxViolations ?? 0) > 0 ||
+      (a.proctoringMode && a.proctoringMode !== "LOGGING") ||
+      (a.proctoringEnforcement && a.proctoringEnforcement !== "REVIEW_ONLY")
+  );
 }
 
 export interface AttemptLiveQuestion {
@@ -136,4 +152,73 @@ export interface AttemptResult {
   passingScore: string;
   totalPoints: string;
   passed: boolean | null;
+}
+
+// ── CA exam workflow (invigilator-facing) ─────────────────────────
+
+export interface CAInvigilatorSummary {
+  id: string;
+  name: string;
+}
+
+export interface CASessionAttemptStats {
+  enteredCount: number;
+  inProgressCount: number;
+  submittedCount: number;
+  flagsCount: number;
+}
+
+export interface CASession {
+  id: string;
+  title: string;
+  courseId: string;
+  courseCode: string;
+  courseTitle: string;
+  assessmentType: string;
+  status: string;
+  caOpensAt: string | null;
+  caLastEntryAt: string | null;
+  availableFrom: string | null;
+  availableUntil: string | null;
+  timeLimitMinutes: number | null;
+  codeIssued: boolean;
+  proctoringEnabled: boolean;
+  invigilator: CAInvigilatorSummary | null;
+  attemptStats: CASessionAttemptStats;
+}
+
+export interface CAMonitoringStudent {
+  id: string;
+  student: {
+    id: string;
+    universityId: string;
+    firstName: string;
+    lastName: string;
+  };
+  status: AttemptStatus;
+  startedAt: string;
+  lastHeartbeatAt: string | null;
+  violationCount: number;
+  answeredCount: number;
+  totalQuestions: number;
+  latestEvent: { type: string; createdAt: string } | null;
+}
+
+export interface CAMonitoringSummary {
+  enteredCount: number;
+  inProgressCount: number;
+  submittedCount: number;
+  flaggedCount: number;
+}
+
+export interface CAMonitoringPayload {
+  assessment: AssessmentDetail;
+  courseOffering: {
+    id: string;
+    courseCode: string;
+    courseTitle: string;
+  };
+  invigilator: CAInvigilatorSummary | null;
+  summary: CAMonitoringSummary;
+  students: CAMonitoringStudent[];
 }

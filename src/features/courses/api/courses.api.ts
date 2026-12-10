@@ -12,6 +12,8 @@ import type {
   EnrollmentDecisionPayload,
   EnrollStudentPayload,
   FullCourseOffering,
+  StaffEnrollmentRecord,
+  StudentGradeSummary,
   UpdateInstructorPayload,
 } from "../types/course.types";
 
@@ -161,5 +163,23 @@ export async function decideOfferingEnrollment(
   return patch<ApiResponse<CourseEnrollmentRecord>>(
     endpoints.courseOfferings.enrollmentDecision(offeringId, studentId),
     payload
+  );
+}
+
+// ── Staff workspace ───────────────────────────────────────────────
+
+export async function getStaffPendingEnrollments() {
+  return get<ApiResponse<StaffEnrollmentRecord[]>>(endpoints.staff.pendingEnrollments);
+}
+
+export async function getStudentEnrollments(studentId: string) {
+  return get<ApiResponse<StaffEnrollmentRecord[]>>(
+    endpoints.staff.studentEnrollments(studentId)
+  );
+}
+
+export async function getStudentGradesSummary(studentId: string) {
+  return get<ApiResponse<StudentGradeSummary[]>>(
+    endpoints.staff.studentGradesSummary(studentId)
   );
 }

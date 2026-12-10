@@ -102,7 +102,7 @@ const lecturerUser = {
   isActive: true,
   isSuperuser: false,
   roles: ["LECTURER"],
-  permissions: [],
+  permissions: ["analytics.view"],
   studentProfile: null,
   staffProfile: { id: "sp1" },
   createdAt: "",

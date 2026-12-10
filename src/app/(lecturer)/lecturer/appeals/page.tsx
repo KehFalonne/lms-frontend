@@ -12,13 +12,12 @@ import { ErrorState } from "@/components/ui/error-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ResolveAppealDialog } from "@/features/grading/components/resolve-appeal-dialog";
 import { useAppealQueue } from "@/features/grading/hooks/useAppeals";
-import { LECTURER_ROLES } from "@/lib/constants/routes";
 import { relativeTime } from "@/lib/utils/format";
 import type { GradeAppeal } from "@/features/grading/types/grading.types";
 
 export default function LecturerAppealsPage() {
   return (
-    <AuthGate requiredRoles={LECTURER_ROLES}>
+    <AuthGate requiredPermission="grades.manage">
       <AppealsContent />
     </AuthGate>
   );

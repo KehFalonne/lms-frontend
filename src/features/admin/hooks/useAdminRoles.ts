@@ -13,6 +13,7 @@ import {
   updateRole,
 } from "../api/admin.api";
 import { normalizeError } from "@/lib/api/errors";
+import { useAuth } from "@/features/auth/hooks/useAuth";
 
 export function useRoles() {
   return useQuery({
@@ -87,14 +88,16 @@ export function useDeleteRole() {
 
 export function useSetRolePermissions(roleId: string) {
   const qc = useQueryClient();
+  const { loadSession } = useAuth();
   return useMutation({
     mutationFn: (permissionIds: string[]) => setRolePermissions(roleId, permissionIds),
-    onSuccess: () => {
+    onSuccess: async () => {
       toast.success("Permissions updated");
       qc.invalidateQueries({
         queryKey: ["admin-role-permissions", roleId],
       });
       qc.invalidateQueries({ queryKey: ["admin-roles"] });
+      await loadSession();
     },
     onError: (err) => toast.error(normalizeError(err).message),
   });

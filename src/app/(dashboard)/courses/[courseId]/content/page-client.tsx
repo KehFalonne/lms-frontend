@@ -15,8 +15,15 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
+import { useQuery } from "@tanstack/react-query";
+import { getDownloadUrl } from "@/features/files/api/files.api";
+import { youtubeThumbnailUrl } from "@/features/content/utils/media-thumbnail";
 import { useContentTree } from "@/features/content/hooks/useContent";
-import type { ContentType, ProgressStatus } from "@/features/content/types/content.types";
+import type {
+  ContentItemSummary,
+  ContentType,
+  ProgressStatus,
+} from "@/features/content/types/content.types";
 import { cn } from "@/lib/utils/cn";
 
 const TYPE_STYLE: Record<ContentType, string> = {
@@ -243,15 +250,8 @@ export default function CourseContentPageClient({ courseId }: { courseId: string
                       <span className="text-muted-foreground/70 hidden w-5 shrink-0 text-[10px] font-semibold tabular-nums sm:block">
                         {String(index + 1).padStart(2, "0")}
                       </span>
-                      {/* type chip */}
-                      <span
-                        className={cn(
-                          "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-1",
-                          TYPE_STYLE[item.contentType],
-                        )}
-                      >
-                        <Icon className="h-4 w-4" aria-hidden />
-                      </span>
+                      {/* thumbnail or type chip */}
+                      <ContentThumb item={item} Icon={Icon} />
                       {/* title + meta */}
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[13px] font-medium leading-5 group-hover:text-primary transition-colors">
@@ -289,6 +289,52 @@ export default function CourseContentPageClient({ courseId }: { courseId: string
         );
       })}
     </div>
+  );
+}
+
+function ContentThumb({
+  item,
+  Icon,
+}: {
+  item: ContentItemSummary;
+  Icon: typeof FileText;
+}) {
+  const isMedia = item.contentType === "VIDEO" || item.contentType === "EMBED";
+  const thumbFileId = item.thumbnailFileId;
+  const { data: thumbUrl } = useQuery({
+    queryKey: ["content-thumb-url", thumbFileId],
+    queryFn: () =>
+      getDownloadUrl(thumbFileId!).then((r) => r.data.downloadUrl),
+    enabled: isMedia && Boolean(thumbFileId),
+    staleTime: 8 * 60 * 1000,
+  });
+
+  const src =
+    thumbUrl ??
+    ((item.contentType === "VIDEO" || item.contentType === "EMBED")
+      ? youtubeThumbnailUrl(item.externalUrl)
+      : null);
+
+  if (src) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={src}
+        alt=""
+        className="h-9 w-9 shrink-0 rounded-lg object-cover ring-1 ring-border"
+      />
+    );
+  }
+
+  return (
+    <span
+      className={cn(
+        "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-1",
+        TYPE_STYLE[item.contentType],
+      )}
+    >
+      <Icon className="h-4 w-4" aria-hidden />
+    </span>
   );
 }
 

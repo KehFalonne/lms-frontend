@@ -30,13 +30,14 @@ import {
   useLecturerDashboard,
   useMyTeachingCourses,
 } from "@/features/lecturer/hooks/useLecturer";
-import { LECTURER_ROLES, primaryRoleLabel } from "@/lib/constants/routes";
+import { primaryRoleLabel } from "@/lib/constants/routes";
 import { relativeTime } from "@/lib/utils/format";
 import { cn } from "@/lib/utils/cn";
+import { useFeatureFlag } from "@/features/settings/hooks/useFeatureFlag";
 
 export default function LecturerDashboardPage() {
   return (
-    <AuthGate requiredRoles={LECTURER_ROLES}>
+    <AuthGate requiredPermission="analytics.view">
       <DashboardContent />
     </AuthGate>
   );
@@ -48,6 +49,7 @@ function DashboardContent() {
   const d = data?.data;
   const { data: coursesData, isLoading: coursesLoading } = useMyTeachingCourses();
   const courses = coursesData?.data ?? [];
+  const appealsOn = useFeatureFlag("feature.grade_appeals");
 
   const role = primaryRoleLabel(user?.roles);
   const hour = new Date().getHours();
@@ -352,12 +354,14 @@ function DashboardContent() {
                 icon={BookOpen}
                 accent="bg-warning/10 text-warning ring-warning/25"
               />
-              <QuickLink
-                href="/lecturer/appeals"
-                label="Appeals"
-                icon={Flag}
-                accent="bg-danger/10 text-danger ring-danger/20"
-              />
+              {appealsOn && (
+                <QuickLink
+                  href="/lecturer/appeals"
+                  label="Appeals"
+                  icon={Flag}
+                  accent="bg-danger/10 text-danger ring-danger/20"
+                />
+              )}
               <QuickLink
                 href="/notifications"
                 label="Notifications"
@@ -404,6 +408,7 @@ function WelcomeHero({
   upcomingTitle: string | null;
   upcomingDue: string | null;
 }) {
+  const appealsOn = useFeatureFlag("feature.grade_appeals");
   const nextUp =
     upcomingTitle && upcomingDue
       ? ` Next up is “${upcomingTitle}” (${relativeDue(upcomingDue)}).`
@@ -480,12 +485,14 @@ function WelcomeHero({
               My courses
               <ArrowRight className="h-4 w-4" aria-hidden />
             </Link>
-            <Link
-              href="/lecturer/appeals"
-              className="border-primary/20 bg-primary/5 text-foreground hover:bg-primary/10 hover:text-primary focus-visible:ring-primary/40 inline-flex h-11 items-center gap-2 rounded-xl border px-4 text-sm font-medium backdrop-blur-sm transition-colors focus-visible:outline-none dark:border-white/20 dark:bg-white/5 dark:text-sky-100 dark:ring-white/15 dark:hover:bg-white/10 dark:hover:text-white dark:focus-visible:ring-white/40"
-            >
-              Review appeals
-            </Link>
+            {appealsOn && (
+              <Link
+                href="/lecturer/appeals"
+                className="border-primary/20 bg-primary/5 text-foreground hover:bg-primary/10 hover:text-primary focus-visible:ring-primary/40 inline-flex h-11 items-center gap-2 rounded-xl border px-4 text-sm font-medium backdrop-blur-sm transition-colors focus-visible:outline-none dark:border-white/20 dark:bg-white/5 dark:text-sky-100 dark:ring-white/15 dark:hover:bg-white/10 dark:hover:text-white dark:focus-visible:ring-white/40"
+              >
+                Review appeals
+              </Link>
+            )}
           </div>
         </div>
 

@@ -19,6 +19,8 @@ export interface ContentItemSummary {
   allowDownload: boolean;
   chapters: AudioChapter[];
   attachmentIds: string[];
+  fileId: string | null;
+  thumbnailFileId: string | null;
   position: number;
   isRequired: boolean;
   progressStatus: ProgressStatus;
@@ -55,6 +57,7 @@ export interface ManageContentItem {
   chapters: AudioChapter[];
   attachmentIds: string[];
   fileId: string | null;
+  thumbnailFileId?: string | null;
   fileName?: string | null;
   fileSizeBytes?: number | null;
   fileMimeType?: string | null;
@@ -89,6 +92,7 @@ export interface ContentItemDetail {
   chapters: AudioChapter[];
   attachmentIds: string[];
   fileId: string | null;
+  thumbnailFileId?: string | null;
   fileName?: string | null;
   fileSizeBytes?: number | null;
   fileMimeType?: string | null;

@@ -12,7 +12,10 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatCard } from "@/components/ui/stat-card";
-import { getLecturerContentProgress } from "@/features/content/api/content.api";
+import {
+  getCourseProgressInsights,
+  getLecturerContentProgress,
+} from "@/features/content/api/content.api";
 
 type ReportRow =
   Awaited<ReturnType<typeof getLecturerContentProgress>> extends {
@@ -47,6 +50,12 @@ export default function LecturerContentProgressPage({
     queryFn: () => getLecturerContentProgress(courseId),
     staleTime: 30_000,
   });
+  const insightsQuery = useQuery({
+    queryKey: ["course-progress-insights", courseId],
+    queryFn: () => getCourseProgressInsights(courseId),
+    staleTime: 60_000,
+  });
+  const insights = insightsQuery.data?.data;
   const report = query.data?.data;
   const rows = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -201,6 +210,95 @@ export default function LecturerContentProgressPage({
           progress={summary.average}
         />
       </div>
+
+      {insights && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <GlassCard>
+            <PanelHeader
+              icon={Activity}
+              tone="warning"
+              title="At-risk students"
+              right={
+                insights.atRiskStudents.length > 0 ? (
+                  <Badge variant="warning">{insights.atRiskStudents.length}</Badge>
+                ) : undefined
+              }
+            />
+            <div className="max-h-72 space-y-2 overflow-y-auto p-4">
+              {insights.atRiskStudents.length === 0 ? (
+                <p className="text-muted-foreground text-sm">
+                  No students flagged — everyone is on track.
+                </p>
+              ) : (
+                insights.atRiskStudents.map((s) => (
+                  <div
+                    key={s.studentId}
+                    className="border-border/60 flex items-center justify-between gap-3 rounded-xl border p-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">{s.name}</p>
+                      <p className="text-muted-foreground text-xs">
+                        {s.reasons
+                          .map((r) =>
+                            r === "LOW_COMPLETION"
+                              ? "low completion"
+                              : r === "BELOW_PASS_MARK"
+                                ? "below pass mark"
+                                : "no recent activity"
+                          )
+                          .join(" · ")}
+                      </p>
+                    </div>
+                    <div className="text-right text-xs">
+                      <p className="font-medium tabular-nums">
+                        {s.completionPercent}% content
+                      </p>
+                      <p className="text-muted-foreground tabular-nums">
+                        {s.assessmentAverage !== null
+                          ? `${s.assessmentAverage}% assessments`
+                          : "no graded work"}
+                      </p>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </GlassCard>
+
+          <GlassCard>
+            <PanelHeader
+              icon={CheckCircle2}
+              tone="primary"
+              title="Module breakdown"
+              right={
+                insights.weakestModule ? (
+                  <span className="text-muted-foreground text-xs">
+                    Weakest: {insights.weakestModule.title}
+                  </span>
+                ) : undefined
+              }
+            />
+            <div className="max-h-72 space-y-3 overflow-y-auto p-4">
+              {insights.moduleBreakdown.map((m) => (
+                <div key={m.moduleId}>
+                  <div className="mb-1 flex items-center justify-between text-xs">
+                    <span className="font-medium">{m.title}</span>
+                    <span className="text-muted-foreground tabular-nums">
+                      {m.completionPercent}% · {m.completedCount}/{m.itemCount} items
+                    </span>
+                  </div>
+                  <div className="bg-muted h-1.5 overflow-hidden rounded-full">
+                    <div
+                      className="bg-primary h-full rounded-full transition-[width]"
+                      style={{ width: `${m.completionPercent}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </GlassCard>
+        </div>
+      )}
 
       <GlassCard>
         <PanelHeader icon={Search} tone="primary" title="Filter records" />

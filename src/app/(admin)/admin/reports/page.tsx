@@ -23,7 +23,6 @@ import { ErrorState } from "@/components/ui/error-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { get } from "@/lib/api/client";
 import type { ApiResponse } from "@/types/api.types";
-import { ADMIN_ROLES } from "@/lib/constants/routes";
 
 interface ReportsOverview {
   totals: {
@@ -57,7 +56,7 @@ const COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899"
 
 export default function AdminReportsPage() {
   return (
-    <AuthGate requiredRoles={ADMIN_ROLES}>
+    <AuthGate requiredPermission="analytics.view">
       <ReportsContent />
     </AuthGate>
   );

@@ -30,6 +30,8 @@ import { useMyAssignments } from "@/features/assignments/hooks/useAssignments";
 import { useMyAssessments } from "@/features/assessments/hooks/useAssessments";
 import { useMyGrades } from "@/features/grading/hooks/useGrades";
 import { useUnreadNotificationsCount } from "@/features/notifications/hooks/useNotifications";
+import { useStudentDashboard } from "@/features/dashboard/hooks/useStudentDashboard";
+import { useFeatureFlag } from "@/features/settings/hooks/useFeatureFlag";
 import { cn } from "@/lib/utils/cn";
 
 export default function DashboardPage() {
@@ -68,6 +70,10 @@ function DashboardContent() {
       ? gradedCourses.reduce((s, g) => s + Number(g.percentage), 0) / gradedCourses.length
       : null;
   const unread = useUnreadNotificationsCount().data ?? 0;
+  const analyticsOn = useFeatureFlag("feature.student_analytics");
+  const { data: dashData } = useStudentDashboard();
+  const insights = dashData?.data?.insights;
+  const courseProgress = dashData?.data?.progress ?? [];
 
   const creditsInProgress = courses.reduce(
     (sum, e) => sum + Number(e.courseOffering.course.credits || 0),
@@ -312,6 +318,61 @@ function DashboardContent() {
           pulse={unread > 0}
         />
       </div>
+
+      {/* ─── Learning insights ───────────────────────────────────── */}
+      {analyticsOn && (insights || courseProgress.length > 0) && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <GlassCard className="p-4">
+            <p className="text-muted-foreground text-[10px] font-semibold tracking-widest uppercase">
+              Learning streak
+            </p>
+            <p className="mt-1 text-2xl font-bold tabular-nums">
+              {insights ? `${insights.currentStreakDays}d` : "—"}
+            </p>
+            <p className="text-muted-foreground text-xs">
+              consecutive days active
+            </p>
+          </GlassCard>
+          <GlassCard className="p-4">
+            <p className="text-muted-foreground text-[10px] font-semibold tracking-widest uppercase">
+              Time this week
+            </p>
+            <p className="mt-1 text-2xl font-bold tabular-nums">
+              {insights
+                ? `${Math.round(insights.engagedSeconds7d / 60)}m`
+                : "—"}
+            </p>
+            <p className="text-muted-foreground text-xs">
+              engaged with lessons
+            </p>
+          </GlassCard>
+          <GlassCard className="p-4">
+            <p className="text-muted-foreground text-[10px] font-semibold tracking-widest uppercase">
+              Course mastery
+            </p>
+            <div className="mt-2 space-y-1.5">
+              {courseProgress.slice(0, 3).map((p) => (
+                <div key={p.courseOfferingId} className="flex items-center gap-2">
+                  <div className="bg-muted h-1.5 flex-1 overflow-hidden rounded-full">
+                    <div
+                      className="bg-primary h-full rounded-full"
+                      style={{
+                        width: `${Math.min(100, Number(p.masteryPercentage) || 0)}%`,
+                      }}
+                    />
+                  </div>
+                  <span className="text-muted-foreground w-9 text-right text-[10px] tabular-nums">
+                    {Math.round(Number(p.masteryPercentage) || 0)}%
+                  </span>
+                </div>
+              ))}
+              {courseProgress.length === 0 && (
+                <p className="text-muted-foreground text-xs">No courses yet</p>
+              )}
+            </div>
+          </GlassCard>
+        </div>
+      )}
 
       {/* ─── Main grid ────────────────────────────────────────────── */}
       <div className="grid gap-4 sm:gap-5 xl:grid-cols-3">

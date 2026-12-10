@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Archive,
-  ArrowUpRight,
   BookOpen,
   CalendarDays,
   CheckCircle2,
@@ -22,37 +21,26 @@ import { AuthGate } from "@/components/layout/auth-gate";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Dialog } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Pagination } from "@/components/ui/pagination";
+import { OfferingFormDialog } from "@/features/courses/components/offering-form-dialog";
 import { OfferingInstructorsDialog } from "@/features/courses/components/offering-instructors-dialog";
+import { useAuth } from "@/features/auth/hooks/useAuth";
 import {
   useArchiveOffering,
-  useCancelOffering,
   useCompleteOffering,
   useCourseOfferings,
-  useCreateCourseOffering,
   useDeleteCourseOffering,
   usePublishOffering,
-  useUpdateCourseOffering,
 } from "@/features/courses/hooks/useOfferings";
 import type { FullCourseOffering } from "@/features/courses/types/course.types";
 import { get } from "@/lib/api/client";
-import { ADMIN_ROLES } from "@/lib/constants/routes";
 import { cn } from "@/lib/utils/cn";
 import type { ApiResponse } from "@/types/api.types";
-
-interface CourseOption {
-  id: string;
-  code: string;
-  title: string;
-  department: { id: string };
-}
 
 interface SemesterOption {
   id: string;
@@ -60,75 +48,44 @@ interface SemesterOption {
   isCurrent: boolean;
 }
 
-interface ProgrammeOption {
-  id: string;
-  code: string;
-  name: string;
-  department: { id: string };
-}
-
 export default function AdminCourseOfferingsPage() {
   return (
-    <AuthGate requiredRoles={ADMIN_ROLES}>
+    <AuthGate requiredPermission="courses.view">
       <CourseOfferingsContent />
     </AuthGate>
   );
 }
 
 function CourseOfferingsContent() {
+  const { hasPermission } = useAuth();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [semesterFilter, setSemesterFilter] = useState("");
 
   const [createOpen, setCreateOpen] = useState(false);
-  const [editingOffering, setEditingOffering] = useState<FullCourseOffering | null>(null);
+  const [editingOffering, setEditingOffering] = useState<FullCourseOffering | null>(
+    null
+  );
   const [selectedOffering, setSelectedOffering] = useState<FullCourseOffering | null>(
     null
   );
 
-  // Form states for new offering
-  const [courseId, setCourseId] = useState("");
-  const [semesterId, setSemesterId] = useState("");
-  const [programmeId, setProgrammeId] = useState("");
-  const [eligibleProgrammeIds, setEligibleProgrammeIds] = useState<string[]>([]);
-  const [section, setSection] = useState("A");
-  const [capacity, setCapacity] = useState(100);
-
-  // Queries
   const { data, isLoading, isError, refetch } = useCourseOfferings({
     page,
     pageSize: 50,
   });
-  const createOffering = useCreateCourseOffering();
-  const updateOffering = useUpdateCourseOffering(editingOffering?.id ?? "");
   const publish = usePublishOffering();
   const complete = useCompleteOffering();
   const archive = useArchiveOffering();
-  const cancel = useCancelOffering();
   const deleteOffering = useDeleteCourseOffering();
 
-  // Dropdown options
-  const { data: coursesData } = useQuery({
-    queryKey: ["admin-courses-options"],
-    queryFn: () => get<ApiResponse<CourseOption[]>>("/courses/?pageSize=100"),
-  });
   const { data: semestersData } = useQuery({
     queryKey: ["admin-semesters-options"],
     queryFn: () => get<ApiResponse<SemesterOption[]>>("/semesters/"),
   });
-  const { data: programmesData } = useQuery({
-    queryKey: ["admin-programmes-options"],
-    queryFn: () => get<ApiResponse<ProgrammeOption[]>>("/programmes/"),
-  });
 
-  const courses = coursesData?.data ?? [];
   const semesters = semestersData?.data ?? [];
-  const programmes = programmesData?.data ?? [];
-  const availableCourses = courses.filter((course) => {
-    const programme = programmes.find((item) => item.id === programmeId);
-    return !programme || course.department.id === programme.department.id;
-  });
   const rawOfferings = data?.data ?? [];
   const meta = data?.meta ?? {
     page: 1,
@@ -137,7 +94,6 @@ function CourseOfferingsContent() {
     totalPages: 1,
   };
 
-  // Filter offerings
   const offerings = useMemo(() => {
     return rawOfferings.filter((o) => {
       if (statusFilter !== "ALL" && o.status !== statusFilter) return false;
@@ -152,49 +108,6 @@ function CourseOfferingsContent() {
       );
     });
   }, [rawOfferings, statusFilter, semesterFilter, search]);
-
-  function openEditOffering(offering: FullCourseOffering) {
-    setEditingOffering(offering);
-    setCourseId(offering.course.id);
-    setSemesterId(offering.semester.id);
-    setProgrammeId(offering.programme.id);
-    setEligibleProgrammeIds(offering.eligibleProgrammes.map((p) => p.id));
-    setSection(offering.section);
-    setCapacity(offering.capacity);
-  }
-
-  function closeOfferingForm() {
-    if (createOffering.isPending || updateOffering.isPending) return;
-    setCreateOpen(false);
-    setEditingOffering(null);
-    setCourseId("");
-    setSemesterId("");
-    setProgrammeId("");
-    setEligibleProgrammeIds([]);
-    setSection("A");
-    setCapacity(100);
-  }
-
-  function handleSaveOffering(e: React.FormEvent) {
-    e.preventDefault();
-    if (!courseId || !semesterId || !programmeId) return;
-
-    const payload = {
-      courseId,
-      semesterId,
-      programmeId,
-      eligibleProgrammeIds,
-      section: section.trim() || "A",
-      capacity: Number(capacity) || 100,
-    };
-
-    if (!editingOffering) {
-      createOffering.mutate(payload, { onSuccess: closeOfferingForm });
-      return;
-    }
-
-    updateOffering.mutate(payload, { onSuccess: closeOfferingForm });
-  }
 
   function getStatusBadge(status: string) {
     switch (status) {
@@ -227,22 +140,23 @@ function CourseOfferingsContent() {
                 Course Catalog
               </Button>
             </Link>
-            <Button
-              size="sm"
-              className="h-9 gap-1.5 text-xs shadow-sm"
-              onClick={() => {
-                closeOfferingForm();
-                setCreateOpen(true);
-              }}
-            >
-              <Plus className="h-4 w-4" />
-              New Offering
-            </Button>
+            {hasPermission("courses.create") && (
+              <Button
+                size="sm"
+                className="h-9 gap-1.5 text-xs shadow-sm"
+                onClick={() => {
+                  setEditingOffering(null);
+                  setCreateOpen(true);
+                }}
+              >
+                <Plus className="h-4 w-4" />
+                New Offering
+              </Button>
+            )}
           </div>
         }
       />
 
-      {/* ── Filter Bar ─────────────────────────────────────────────── */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1 sm:max-w-xs">
           <Search className="text-muted-foreground absolute top-2.5 left-2.5 h-4 w-4" />
@@ -292,7 +206,6 @@ function CourseOfferingsContent() {
         </div>
       </div>
 
-      {/* ── Offerings Content ───────────────────────────────────────── */}
       {isLoading && (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 6 }).map((_, i) => (
@@ -315,10 +228,18 @@ function CourseOfferingsContent() {
           title="No course offerings found"
           description="Create your first course offering to deliver courses this semester."
           action={
-            <Button size="sm" onClick={() => setCreateOpen(true)}>
+            hasPermission("courses.create") && (
+            <Button
+              size="sm"
+              onClick={() => {
+                setEditingOffering(null);
+                setCreateOpen(true);
+              }}
+            >
               <Plus className="mr-1.5 h-4 w-4" />
               Create Course Offering
             </Button>
+            )
           }
         />
       )}
@@ -337,7 +258,6 @@ function CourseOfferingsContent() {
                 className="ring-primary/10 flex flex-col justify-between rounded-2xl border border-white/60 bg-white/85 p-5 shadow-[0_24px_48px_-28px_hsl(222_47%_22%/0.5)] ring-1 backdrop-blur-md transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_34px_64px_-28px_hsl(222_47%_22%/0.6)] dark:border-white/10 dark:bg-slate-800/75"
               >
                 <div className="space-y-3.5">
-                  {/* Top line */}
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 space-y-1">
                       <div className="flex items-center gap-2">
@@ -348,14 +268,13 @@ function CourseOfferingsContent() {
                           Sec {o.section}
                         </span>
                       </div>
-                      <h3 className="group-hover:text-primary text-foreground mt-1 line-clamp-1 text-sm font-semibold transition-colors sm:text-base">
+                      <h3 className="text-foreground mt-1 line-clamp-1 text-sm font-semibold sm:text-base">
                         {o.course.title}
                       </h3>
                     </div>
                     {getStatusBadge(o.status)}
                   </div>
 
-                  {/* Metadata */}
                   <div className="text-muted-foreground border-border/40 space-y-1.5 border-t pt-2.5 text-xs">
                     <div className="flex items-center gap-1.5">
                       <CalendarDays className="text-primary h-3.5 w-3.5 shrink-0" />
@@ -367,7 +286,6 @@ function CourseOfferingsContent() {
                     </div>
                   </div>
 
-                  {/* Enrollment Progress */}
                   <div className="bg-muted/40 border-border/40 space-y-1.5 rounded-xl border p-2.5 text-xs">
                     <div className="flex items-center justify-between text-[11px] font-medium">
                       <span className="text-muted-foreground flex items-center gap-1">
@@ -394,12 +312,9 @@ function CourseOfferingsContent() {
                   </div>
                 </div>
 
-                {/* Bottom Action Section */}
                 <div className="border-border/40 mt-4 flex flex-col gap-2 border-t pt-3">
-                  {/* Row 1: Staff & Students Roster */}
                   <div className="grid grid-cols-2 gap-2">
-                    {/* Manage Instructors Button */}
-                    <Button
+                    {hasPermission("courses.update") && <Button
                       size="sm"
                       variant={o.instructorCount > 0 ? "secondary" : "outline"}
                       className="h-8 justify-between px-2.5 text-xs"
@@ -412,10 +327,9 @@ function CourseOfferingsContent() {
                       <span className="text-primary shrink-0 text-[10px] font-semibold underline underline-offset-2">
                         Staff
                       </span>
-                    </Button>
+                    </Button>}
 
-                    {/* Manage Students Roster Button */}
-                    <Link
+                    {hasPermission("enrollments.view") && <Link
                       href={`/admin/course-offerings/${o.id}/students`}
                       className="w-full"
                     >
@@ -432,23 +346,26 @@ function CourseOfferingsContent() {
                           Roster
                         </span>
                       </Button>
-                    </Link>
+                    </Link>}
                   </div>
 
-                  {/* Row 2: Edit & Status Actions */}
                   <div className="flex items-center justify-between gap-2 pt-0.5">
                     <Button
                       size="sm"
                       variant="ghost"
                       className="text-muted-foreground hover:text-foreground h-7 px-2 text-xs"
-                      onClick={() => openEditOffering(o)}
+                      onClick={() => {
+                        setCreateOpen(false);
+                        setEditingOffering(o);
+                      }}
                     >
                       <Pencil className="mr-1 h-3 w-3" />
                       Edit Details
                     </Button>
 
                     <div className="flex items-center gap-1">
-                      {o.status === "DRAFT" && (
+                      {o.status === "DRAFT" &&
+                        hasPermission("courses.publish") && (
                         <Button
                           size="sm"
                           variant="ghost"
@@ -460,7 +377,8 @@ function CourseOfferingsContent() {
                           Publish
                         </Button>
                       )}
-                      {o.status === "ACTIVE" && (
+                      {o.status === "ACTIVE" &&
+                        hasPermission("courses.update") && (
                         <Button
                           size="sm"
                           variant="ghost"
@@ -471,7 +389,8 @@ function CourseOfferingsContent() {
                           Mark Complete
                         </Button>
                       )}
-                      {o.status === "COMPLETED" && (
+                      {o.status === "COMPLETED" &&
+                        hasPermission("courses.update") && (
                         <Button
                           size="sm"
                           variant="ghost"
@@ -483,7 +402,9 @@ function CourseOfferingsContent() {
                           Archive
                         </Button>
                       )}
-                      {o.enrolledCount === 0 && o.status === "DRAFT" && (
+                      {o.enrolledCount === 0 &&
+                        o.status === "DRAFT" &&
+                        hasPermission("courses.delete") && (
                         <Button
                           size="sm"
                           variant="ghost"
@@ -516,124 +437,15 @@ function CourseOfferingsContent() {
         <Pagination meta={meta} onPageChange={setPage} />
       )}
 
-      {/* ── Dialog: Create New Offering ────────────────────────────── */}
-      <Dialog
+      <OfferingFormDialog
         open={createOpen || !!editingOffering}
-        onClose={closeOfferingForm}
-        title={editingOffering ? "Edit Course Offering" : "Create Course Offering"}
-        description="Schedule a course for delivery in a semester, programme, and section."
-        footer={
-          <div className="flex justify-end gap-2">
-            <Button
-              variant="outline"
-              onClick={closeOfferingForm}
-              disabled={createOffering.isPending || updateOffering.isPending}
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={handleSaveOffering}
-              loading={createOffering.isPending || updateOffering.isPending}
-              disabled={!courseId || !semesterId || !programmeId}
-            >
-              {editingOffering ? "Save Changes" : "Create Offering"}
-            </Button>
-          </div>
-        }
-      >
-        <form onSubmit={handleSaveOffering} className="space-y-4">
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium">Course</label>
-            <Select
-              value={courseId}
-              onChange={(e) => setCourseId(e.target.value)}
-              placeholder="Select course from catalog"
-              options={availableCourses.map((c) => ({
-                value: c.id,
-                label: `${c.code} — ${c.title}`,
-              }))}
-            />
-          </div>
+        offering={editingOffering}
+        onClose={() => {
+          setCreateOpen(false);
+          setEditingOffering(null);
+        }}
+      />
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium">Semester</label>
-              <Select
-                value={semesterId}
-                onChange={(e) => setSemesterId(e.target.value)}
-                placeholder="Select semester"
-                options={semesters.map((s) => ({
-                  value: s.id,
-                  label: s.isCurrent ? `${s.name} (Current)` : s.name,
-                }))}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium">Programme</label>
-              <Select
-                value={programmeId}
-                onChange={(e) => setProgrammeId(e.target.value)}
-                placeholder="Select programme"
-                options={programmes.map((p) => ({
-                  value: p.id,
-                  label: `${p.code} — ${p.name}`,
-                }))}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium">
-                Additional eligible programmes
-              </label>
-              <Select
-                multiple
-                size={Math.min(6, Math.max(3, programmes.length))}
-                value={eligibleProgrammeIds}
-                onChange={(e) =>
-                  setEligibleProgrammeIds(
-                    Array.from(e.target.selectedOptions, (option) => option.value)
-                  )
-                }
-                options={programmes
-                  .filter((programme) => programme.id !== programmeId)
-                  .map((programme) => ({
-                    value: programme.id,
-                    label: `${programme.code} — ${programme.name}`,
-                  }))}
-                className="h-auto min-h-24"
-              />
-              <p className="text-muted-foreground text-[11px]">
-                Hold Ctrl or Command to select programmes approved for this shared
-                offering. The primary programme is already included.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium">Section</label>
-              <Input
-                value={section}
-                onChange={(e) => setSection(e.target.value)}
-                placeholder="e.g. A, B, or Evening"
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium">Student Capacity</label>
-              <Input
-                type="number"
-                value={capacity}
-                onChange={(e) => setCapacity(Number(e.target.value))}
-                min={1}
-                required
-              />
-            </div>
-          </div>
-        </form>
-      </Dialog>
-
-      {/* ── Dialog: Manage Instructors for Selected Offering ────────── */}
       <OfferingInstructorsDialog
         open={!!selectedOffering}
         onClose={() => setSelectedOffering(null)}

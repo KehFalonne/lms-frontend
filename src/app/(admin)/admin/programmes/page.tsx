@@ -5,7 +5,6 @@ import { AuthGate } from "@/components/layout/auth-gate";
 import { ResourceTable } from "@/features/admin/components/resource-table";
 import { get } from "@/lib/api/client";
 import type { ApiResponse } from "@/types/api.types";
-import { ADMIN_ROLES } from "@/lib/constants/routes";
 
 interface Department {
   id: string;
@@ -31,12 +30,15 @@ export default function ProgrammesPage() {
     data?.data.map((d) => ({ value: d.id, label: `${d.code} — ${d.name}` })) ?? [];
 
   return (
-    <AuthGate requiredRoles={ADMIN_ROLES}>
+    <AuthGate requiredPermission="academics.view">
       <ResourceTable<Programme>
         title="Programmes"
         description="Degree programmes."
         endpoint="/programmes/"
         queryKey="admin-programmes"
+        createPermission="academics.manage"
+        updatePermission="academics.manage"
+        deletePermission="academics.manage"
         emptyIcon={BookMarked}
         columns={[
           { key: "code", header: "Code", render: (r) => <strong>{r.code}</strong> },

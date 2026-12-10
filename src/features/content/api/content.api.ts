@@ -54,6 +54,33 @@ export async function getLecturerContentProgress(offeringId: string) {
   >(`/course-offerings/${offeringId}/content-progress/`);
 }
 
+export async function getCourseProgressInsights(offeringId: string) {
+  return get<
+    ApiResponse<{
+      moduleBreakdown: {
+        moduleId: string;
+        title: string;
+        position: number;
+        itemCount: number;
+        completedCount: number;
+        completionPercent: number;
+        startedCount: number;
+      }[];
+      atRiskStudents: {
+        studentId: string;
+        name: string;
+        universityId: string;
+        completionPercent: number;
+        assessmentAverage: number | null;
+        lastActivityAt: string | null;
+        reasons: string[];
+      }[];
+      weakestModule: { moduleId: string; title: string; completionPercent: number } | null;
+      enrolledCount: number;
+    }>
+  >(`/course-offerings/${offeringId}/progress-insights/`);
+}
+
 export async function setContentProgress(
   contentId: string,
   status: ProgressStatus,
@@ -64,6 +91,25 @@ export async function setContentProgress(
   >(`/content/${contentId}/progress/`, {
     status,
     ...(progressPercent !== undefined && { progressPercent }),
+  });
+}
+
+export async function sendContentHeartbeat(contentId: string, seconds = 30) {
+  return post<
+    ApiResponse<{ engagedSeconds: number; status: ProgressStatus }>
+  >(`/content/${contentId}/progress/heartbeat/`, { seconds });
+}
+
+export async function importContentFromUrl(url: string) {
+  return post<
+    ApiResponse<{
+      title: string;
+      html: string;
+      detectedType: string;
+      url: string;
+    }>
+  >("/content/import-url/", {
+    url,
   });
 }
 
@@ -83,9 +129,13 @@ export async function createModule(
 
 export async function updateModule(
   moduleId: string,
-  payload: { title: string; description: string }
+  payload: { title?: string; description?: string; isPublished?: boolean }
 ) {
-  return patch<ApiResponse<CourseModule>>(`/modules/${moduleId}/`, payload);
+  return patch<ApiResponse<CourseModule>>(`/modules/${moduleId}/`, {
+    ...(payload.title !== undefined && { title: payload.title }),
+    ...(payload.description !== undefined && { description: payload.description }),
+    ...(payload.isPublished !== undefined && { is_published: payload.isPublished }),
+  });
 }
 
 export async function getModuleContent(moduleId: string) {
@@ -105,6 +155,7 @@ export async function createContentItem(
     attachmentIds: string[];
     externalUrl: string;
     fileId?: string;
+    thumbnailFileId?: string;
     isRequired: boolean;
   }
 ) {
@@ -119,6 +170,9 @@ export async function createContentItem(
     attachment_ids: payload.attachmentIds,
     external_url: payload.externalUrl,
     ...(payload.fileId !== undefined && { file_id: payload.fileId }),
+    ...(payload.thumbnailFileId !== undefined && {
+      thumbnail_file_id: payload.thumbnailFileId,
+    }),
     is_required: payload.isRequired,
   });
 }
@@ -127,12 +181,13 @@ export async function updateContentItem(
   contentId: string,
   payload: Partial<Parameters<typeof createContentItem>[1]>
 ) {
-  const { contentType, externalUrl, fileId, isRequired, transcript, allowDownload, chapters, attachmentIds, ...rest } = payload;
+  const { contentType, externalUrl, fileId, thumbnailFileId, isRequired, transcript, allowDownload, chapters, attachmentIds, ...rest } = payload;
   return patch<ApiResponse<ManageContentItem>>(`/content/${contentId}/`, {
     ...rest,
     ...(contentType !== undefined && { content_type: contentType }),
     ...(externalUrl !== undefined && { external_url: externalUrl }),
     ...(fileId !== undefined && { file_id: fileId }),
+    ...(thumbnailFileId !== undefined && { thumbnail_file_id: thumbnailFileId }),
     ...(transcript !== undefined && { transcript }),
     ...(allowDownload !== undefined && { allow_download: allowDownload }),
     ...(chapters !== undefined && { chapters }),

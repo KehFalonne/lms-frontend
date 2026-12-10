@@ -140,6 +140,12 @@ export const endpoints = {
     questions: (id: string) => `/assessments/${id}/questions/`,
     question: (id: string, aqId: string) => `/assessments/${id}/questions/${aqId}/`,
     startAttempt: (id: string) => `/assessments/${id}/attempts/start/`,
+    enterWithCode: (id: string) => `/assessments/${id}/enter-with-code/`,
+    generateCode: (id: string) => `/assessments/${id}/generate-code/`,
+    setCode: (id: string) => `/assessments/${id}/set-code/`,
+    caMonitoring: (id: string) => `/assessments/${id}/ca-monitoring/`,
+    caInvigilator: (id: string) => `/assessments/${id}/ca-invigilator/`,
+    attempts: (id: string) => `/assessments/${id}/attempts/`,
   },
   attempts: {
     detail: (id: string) => `/assessment-attempts/${id}/`,
@@ -147,6 +153,10 @@ export const endpoints = {
     answer: (id: string, aqId: string) => `/assessment-attempts/${id}/answers/${aqId}/`,
     submit: (id: string) => `/assessment-attempts/${id}/submit/`,
   },
+
+  // ── CA exam workflow ───────────────────────────────────────────
+  caSessions: "/ca-sessions/",
+  caInvigilators: "/ca-invigilators/",
 
   // ── Question banks ─────────────────────────────────────────────
   questionBanks: {
@@ -231,6 +241,13 @@ export const endpoints = {
   // ── Lecturer dashboard ─────────────────────────────────────────
   lecturer: {
     dashboardStats: "/lecturer/dashboard/stats/",
+  },
+
+  // ── Staff workspace ────────────────────────────────────────────
+  staff: {
+    pendingEnrollments: "/staff/pending-enrollments/",
+    studentEnrollments: (id: string) => `/students/${id}/enrollments/`,
+    studentGradesSummary: (id: string) => `/students/${id}/grades/summary/`,
   },
 
   // ── Health ─────────────────────────────────────────────────────

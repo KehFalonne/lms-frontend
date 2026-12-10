@@ -8,7 +8,11 @@ export default function InvigilatorSessionPage({
 }) {
   return (
     <AuthGate requireStaffProfile>
-      <MonitorContent params={params} />
+      <MonitorContent
+        params={params}
+        backHref="/invigilator/sessions"
+        backLabel="Back to CA Sessions"
+      />
     </AuthGate>
   );
 }

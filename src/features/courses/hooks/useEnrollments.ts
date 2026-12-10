@@ -8,6 +8,9 @@ import {
   decideOfferingEnrollment,
   enrollOfferingStudent,
   getOfferingEnrollments,
+  getStaffPendingEnrollments,
+  getStudentEnrollments,
+  getStudentGradesSummary,
   removeOfferingEnrollment,
 } from "../api/courses.api";
 import type {
@@ -87,15 +90,18 @@ export function useDecideEnrollment(offeringId: string) {
     mutationFn: ({
       studentId,
       payload,
+      successMessage,
     }: {
       studentId: string;
       payload: EnrollmentDecisionPayload;
+      successMessage?: string;
     }) => decideOfferingEnrollment(offeringId, studentId, payload),
     onSuccess: (_, vars) => {
       toast.success(
-        vars.payload.status === "ACTIVE"
-          ? "Enrollment approved."
-          : "Enrollment request rejected."
+        vars.successMessage ??
+          (vars.payload.status === "ACTIVE"
+            ? "Enrollment approved."
+            : "Enrollment request rejected.")
       );
       qc.invalidateQueries({ queryKey: ["offering-enrollments", offeringId] });
       qc.invalidateQueries({ queryKey: ["course-offerings"] });
@@ -104,6 +110,60 @@ export function useDecideEnrollment(offeringId: string) {
     onError: (err) => {
       toast.error(normalizeError(err).message || "Failed to update enrollment status.");
     },
+  });
+}
+
+// ── Staff workspace ───────────────────────────────────────────────
+
+export function useStaffPendingEnrollments() {
+  return useQuery({
+    queryKey: ["staff-pending-enrollments"],
+    queryFn: () => getStaffPendingEnrollments(),
+    staleTime: 15_000,
+  });
+}
+
+export function useDecidePendingEnrollment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      offeringId,
+      studentId,
+      status,
+    }: {
+      offeringId: string;
+      studentId: string;
+      status: "ACTIVE" | "WITHDRAWN";
+    }) => decideOfferingEnrollment(offeringId, studentId, { status }),
+    onSuccess: (_, vars) => {
+      toast.success(
+        vars.status === "ACTIVE"
+          ? "Enrollment approved."
+          : "Enrollment request rejected."
+      );
+      qc.invalidateQueries({ queryKey: ["staff-pending-enrollments"] });
+      qc.invalidateQueries({ queryKey: ["offering-enrollments", vars.offeringId] });
+      qc.invalidateQueries({ queryKey: ["course-offerings"] });
+    },
+    onError: (err) => {
+      toast.error(normalizeError(err).message || "Failed to update enrollment.");
+    },
+  });
+}
+
+export function useStudentEnrollments(studentId: string) {
+  return useQuery({
+    queryKey: ["student-enrollments", studentId],
+    queryFn: () => getStudentEnrollments(studentId),
+    staleTime: 30_000,
+  });
+}
+
+export function useStudentGradesSummary(studentId: string) {
+  return useQuery({
+    queryKey: ["student-grades-summary", studentId],
+    queryFn: () => getStudentGradesSummary(studentId),
+    staleTime: 30_000,
   });
 }
 

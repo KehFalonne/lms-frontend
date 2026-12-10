@@ -124,6 +124,26 @@ function resolveFileUrl(value: string): string {
   return `${new URL(API_BASE).origin}${value.startsWith("/") ? value : `/${value}`}`;
 }
 
+let dynamicMaxSizeMB: number | null = null;
+const sizeLimitListeners = new Set<() => void>();
+
+/** Called by the settings layer once public settings load. */
+export function setFileSizeLimitMB(mb: number | null) {
+  const next = mb && mb > 0 ? mb : null;
+  if (next === dynamicMaxSizeMB) return;
+  dynamicMaxSizeMB = next;
+  sizeLimitListeners.forEach((fn) => fn());
+}
+
+export function subscribeFileSizeLimit(fn: () => void): () => void {
+  sizeLimitListeners.add(fn);
+  return () => sizeLimitListeners.delete(fn);
+}
+
+export function getMaxUploadSizeMB(): number {
+  return dynamicMaxSizeMB ?? FILE_LIMITS.maxSizeMB;
+}
+
 export const FILE_LIMITS = {
   maxSizeMB: 50,
   allowedExtensions: [
@@ -160,8 +180,9 @@ export function validateFile(file: File): string | null {
   if (!FILE_LIMITS.allowedExtensions.includes(ext)) {
     return `Extension .${ext} is not allowed.`;
   }
-  if (file.size > FILE_LIMITS.maxSizeMB * 1024 * 1024) {
-    return `File exceeds ${FILE_LIMITS.maxSizeMB} MB.`;
+  const maxMB = getMaxUploadSizeMB();
+  if (file.size > maxMB * 1024 * 1024) {
+    return `File exceeds ${maxMB} MB.`;
   }
   if (file.size === 0) {
     return "File is empty.";

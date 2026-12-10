@@ -158,6 +158,7 @@ function LayoutInner({
           { label: "Assignments", href: `${base}/assignments` },
           { label: "Assessments", href: `${base}/assessments` },
           { label: "Announcements", href: `${base}/announcements` },
+          { label: "Discussions", href: `${base}/discussions` },
           { label: "Students", href: `${base}/students` },
           { label: "Analytics", href: `${base}/analytics` },
           // { label: "Instructors", href: `${base}/instructors` },

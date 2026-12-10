@@ -11,17 +11,18 @@ import { ErrorState } from "@/components/ui/error-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RoleFormDialog } from "@/features/admin/components/role-form-dialog";
 import { useDeleteRole, useRoles } from "@/features/admin/hooks/useAdminRoles";
-import { ADMIN_ROLES } from "@/lib/constants/routes";
+import { useAuth } from "@/features/auth/hooks/useAuth";
 
 export default function AdminRolesPage() {
   return (
-    <AuthGate requiredRoles={ADMIN_ROLES}>
+    <AuthGate requiredPermission="roles.view">
       <RolesContent />
     </AuthGate>
   );
 }
 
 function RolesContent() {
+  const { hasPermission } = useAuth();
   const { data, isLoading, isError, refetch } = useRoles();
   const del = useDeleteRole();
   const roles = data?.data ?? [];
@@ -32,7 +33,7 @@ function RolesContent() {
         eyebrow="Security & Access Governance"
         title="Roles &amp; Permissions"
         description="Configure institutional roles, define fine-grained permission scopes, and manage access privileges across faculties."
-        actions={<RoleFormDialog />}
+        actions={hasPermission("roles.create") ? <RoleFormDialog /> : undefined}
       />
 
       {isLoading && (
@@ -101,7 +102,7 @@ function RolesContent() {
                     <ChevronRight className="h-3.5 w-3.5" />
                   </Button>
                 </Link>
-                {!r.isSystemRole && (
+                {!r.isSystemRole && hasPermission("roles.delete") && (
                   <Button
                     variant="ghost"
                     size="icon"

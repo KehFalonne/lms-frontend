@@ -84,7 +84,8 @@ function ResultInner({
   const description = passed
     ? `Congratulations! You scored ${pct}% — at or above the ${passMark}% pass mark for this assessment.`
     : failed
-      ? `You scored ${pct}%, which is below the ${passMark}% pass mark. Review the material and try again when you're ready.`
+      ? `You scored ${pct}%, which is below the ${passMark}% pass mark. You didn't succeed this time, but that's not a failure. It's just a chance to try again and do better next
+time`
       : expired
         ? "Time ran out before you finished. The answers you saved were kept and graded automatically."
         : pending
@@ -108,13 +109,13 @@ function ResultInner({
         <div
           className={cn(
             "relative flex flex-col items-center px-6 pt-8 pb-6 text-center",
-            heroTone,
+            heroTone
           )}
         >
           <span
             className={cn(
               "flex h-12 w-12 items-center justify-center rounded-2xl ring-1",
-              iconTone,
+              iconTone
             )}
           >
             {passed ? (
@@ -137,13 +138,13 @@ function ResultInner({
           <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
             <span
               className={cn(
-                "rounded-full px-2.5 py-0.5 text-[9px] font-semibold uppercase tracking-widest ring-1",
-                badgeTone,
+                "rounded-full px-2.5 py-0.5 text-[9px] font-semibold tracking-widest uppercase ring-1",
+                badgeTone
               )}
             >
               {badgeLabel}
             </span>
-            <span className="bg-muted text-muted-foreground rounded-full px-2.5 py-0.5 text-[9px] font-semibold uppercase tracking-widest tabular-nums">
+            <span className="bg-muted text-muted-foreground rounded-full px-2.5 py-0.5 text-[9px] font-semibold tracking-widest uppercase tabular-nums">
               Attempt {r.attemptNumber}
             </span>
           </div>
@@ -179,7 +180,7 @@ function ResultInner({
                 textAnchor="middle"
                 className={cn(
                   "text-[22px] font-bold tabular-nums",
-                  passed ? "fill-success" : failed ? "fill-danger" : "fill-foreground",
+                  passed ? "fill-success" : failed ? "fill-danger" : "fill-foreground"
                 )}
               >
                 {pct.toFixed(0)}%
@@ -188,7 +189,7 @@ function ResultInner({
                 x="60"
                 y="74"
                 textAnchor="middle"
-                className="fill-muted-foreground text-[8px] font-medium uppercase tracking-widest"
+                className="fill-muted-foreground text-[8px] font-medium tracking-widest uppercase"
               >
                 Score
               </text>
@@ -196,8 +197,8 @@ function ResultInner({
 
             {/* Stats */}
             <div className="mt-4 grid w-full max-w-xs grid-cols-2 gap-2">
-              <div className="rounded-xl border border-border/60 bg-white/60 p-3 text-center dark:bg-slate-800/60">
-                <p className="text-muted-foreground text-[9px] font-semibold uppercase tracking-[0.16em]">
+              <div className="border-border/60 rounded-xl border bg-white/60 p-3 text-center dark:bg-slate-800/60">
+                <p className="text-muted-foreground text-[9px] font-semibold tracking-[0.16em] uppercase">
                   Points earned
                 </p>
                 <p className="mt-1 text-sm font-semibold tabular-nums">
@@ -209,8 +210,8 @@ function ResultInner({
                   )}
                 </p>
               </div>
-              <div className="rounded-xl border border-border/60 bg-white/60 p-3 text-center dark:bg-slate-800/60">
-                <p className="text-muted-foreground text-[9px] font-semibold uppercase tracking-[0.16em]">
+              <div className="border-border/60 rounded-xl border bg-white/60 p-3 text-center dark:bg-slate-800/60">
+                <p className="text-muted-foreground text-[9px] font-semibold tracking-[0.16em] uppercase">
                   Pass mark
                 </p>
                 <p className="mt-1 text-sm font-semibold tabular-nums">{passMark}%</p>
@@ -230,7 +231,7 @@ function ResultInner({
 
         {/* Submitted timestamp */}
         {r.submittedAt && (
-          <p className="text-muted-foreground border-border/60 border-t px-6 py-3 text-center text-[10px] font-semibold uppercase tracking-[0.18em]">
+          <p className="text-muted-foreground border-border/60 border-t px-6 py-3 text-center text-[10px] font-semibold tracking-[0.18em] uppercase">
             Submitted {formatDateTime(r.submittedAt)}
           </p>
         )}

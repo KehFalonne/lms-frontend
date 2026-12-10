@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { usePublicSettings } from "@/features/settings/hooks/useSettings";
 import {
   getFullscreenElement,
   subscribeToFullscreenChange,
@@ -17,6 +18,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const { status, loadSession } = useAuth();
+  // Loads public settings app-wide — feeds feature flags + upload size limit.
+  usePublicSettings();
 
   const showChrome = status === "authenticated";
 

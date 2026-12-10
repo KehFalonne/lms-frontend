@@ -8,7 +8,6 @@ import { ResourceTable } from "@/features/admin/components/resource-table";
 import { get, post } from "@/lib/api/client";
 import type { ApiResponse } from "@/types/api.types";
 import { normalizeError } from "@/lib/api/errors";
-import { ADMIN_ROLES } from "@/lib/constants/routes";
 
 interface AcademicYear {
   id: string;
@@ -44,12 +43,15 @@ export default function SemestersPage() {
   });
 
   return (
-    <AuthGate requiredRoles={ADMIN_ROLES}>
+    <AuthGate requiredPermission="academics.view">
       <ResourceTable<Semester>
         title="Semesters"
         description="Semesters within academic years."
         endpoint="/semesters/"
         queryKey="admin-semesters"
+        createPermission="academics.manage"
+        updatePermission="academics.manage"
+        deletePermission="academics.manage"
         emptyIcon={Calendar}
         columns={[
           { key: "name", header: "Name", render: (r) => <strong>{r.name}</strong> },
@@ -77,6 +79,7 @@ export default function SemestersPage() {
             label: "Set current",
             onClick: (r) => setCurrent.mutate(r.id),
             disabled: (r) => r.isCurrent,
+            permission: "academics.manage",
           },
         ]}
         fields={[

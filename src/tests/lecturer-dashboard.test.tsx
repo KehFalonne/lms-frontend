@@ -88,7 +88,7 @@ const lecturerUser = {
   isActive: true,
   isSuperuser: false,
   roles: ["LECTURER"],
-  permissions: [],
+  permissions: ["analytics.view"],
   studentProfile: null,
   staffProfile: { id: "sp1" },
   createdAt: "",
@@ -137,5 +137,21 @@ describe("Lecturer dashboard", () => {
       "href",
       "/lecturer/courses/co1/assignments/as1/submissions"
     );
+  });
+
+  it("denies lecturer roles without the analytics permission", () => {
+    useAuthStore.setState({
+      user: { ...lecturerUser, permissions: [] },
+      status: "authenticated",
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <LecturerDashboardPage />
+      </QueryClientProvider>
+    );
+
+    expect(screen.getByText("You don't have access to this area.")).toBeInTheDocument();
   });
 });

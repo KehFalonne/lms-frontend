@@ -1,7 +1,7 @@
 "use client";
-import { Reply as ReplyIcon } from "lucide-react";
+import { useState } from "react";
+import { Pencil, Reply as ReplyIcon, Trash2 } from "lucide-react";
 
-import { Avatar } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils/cn";
 import { format } from "date-fns";
 import type { DiscussionPost } from "../types/discussion.types";
@@ -11,7 +11,10 @@ interface ChatMessageProps {
   parentPost: DiscussionPost | null;
   isOwn: boolean;
   grouped: boolean;
+  canModerate: boolean;
   onReply: (post: DiscussionPost) => void;
+  onEdit: (post: DiscussionPost) => void;
+  onDelete: (post: DiscussionPost) => void;
 }
 
 /** Deterministic hue per author, stable across sessions. */
@@ -34,13 +37,21 @@ export function ChatMessage({
   parentPost,
   isOwn,
   grouped,
+  canModerate,
   onReply,
+  onEdit,
+  onDelete,
 }: ChatMessageProps) {
   const author = post.author;
   const initials = author
     ? `${author.firstName[0] ?? ""}${author.lastName[0] ?? ""}`.toUpperCase()
     : "?";
   const time = format(new Date(post.createdAt), "h:mm a");
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+  const canEdit = isOwn;
+  const canDelete = isOwn || canModerate;
+  const showActions = canEdit || canDelete;
 
   return (
     <div
@@ -74,6 +85,11 @@ export function ChatMessage({
         {!grouped && !isOwn && author && (
           <p className="text-muted-foreground mb-1 px-1 text-[10px] font-semibold uppercase tracking-[0.16em]">
             {author.firstName}
+            {canModerate && !isOwn && (
+              <span className="text-primary/70 ml-1.5 normal-case tracking-normal">
+                · staff
+              </span>
+            )}
           </p>
         )}
 
@@ -118,15 +134,67 @@ export function ChatMessage({
 
           <p className="text-sm leading-relaxed whitespace-pre-line">{post.body}</p>
 
-          <p
+          <div
             className={cn(
-              "mt-1 text-right text-[9px] font-medium tabular-nums leading-none",
+              "mt-1 flex items-center justify-end gap-2 text-[9px] font-medium tabular-nums leading-none",
               isOwn ? "text-white/70" : "text-muted-foreground",
             )}
           >
-            {post.isEdited && <span className="mr-1 italic opacity-80">edited</span>}
+            {post.isEdited && <span className="italic opacity-80">edited</span>}
             {time}
-          </p>
+            {showActions && (
+              <span className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => onEdit(post)}
+                    className={cn(
+                      "rounded p-0.5 transition-colors",
+                      isOwn
+                        ? "hover:bg-white/15"
+                        : "hover:bg-muted",
+                    )}
+                    aria-label="Edit message"
+                  >
+                    <Pencil className="h-3 w-3" aria-hidden />
+                  </button>
+                )}
+                {canDelete &&
+                  (confirmingDelete ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmingDelete(false);
+                        onDelete(post);
+                      }}
+                      onMouseLeave={() => setConfirmingDelete(false)}
+                      className={cn(
+                        "rounded px-1 text-[9px] font-semibold uppercase tracking-wide transition-colors",
+                        isOwn
+                          ? "bg-white/20 text-white"
+                          : "bg-danger/10 text-danger",
+                      )}
+                    >
+                      Confirm
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingDelete(true)}
+                      className={cn(
+                        "rounded p-0.5 transition-colors",
+                        isOwn
+                          ? "hover:bg-white/15"
+                          : "hover:bg-danger/10 hover:text-danger",
+                      )}
+                      aria-label="Delete message"
+                    >
+                      <Trash2 className="h-3 w-3" aria-hidden />
+                    </button>
+                  ))}
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Reply action — always visible on touch, hover/focus on pointers */}

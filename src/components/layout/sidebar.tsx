@@ -22,6 +22,7 @@ import {
   acquireBodyScrollLock,
   releaseBodyScrollLock,
 } from "@/lib/utils/body-scroll-lock";
+import { useInstitutionProfile } from "@/features/settings/hooks/useSettings";
 
 interface SidebarProps {
   mobileOpen?: boolean;
@@ -42,6 +43,9 @@ export function Sidebar({
 }: SidebarProps) {
   const pathname = usePathname();
   const user = useAuthStore((s) => s.user);
+  const institution = useInstitutionProfile();
+  const institutionName = institution.name ?? "Gracious University";
+  const productName = institution.productName ?? "GU-LMS";
   const items = getNavItems(
     user?.roles ?? [],
     Boolean(user?.staffProfile),
@@ -58,8 +62,7 @@ export function Sidebar({
   const [browserFullscreen, setBrowserFullscreen] = useState(false);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const collapsed =
-    !mobileOpen && (autoHide ? !isHovered && !isPinned : collapsedProp);
+  const collapsed = !mobileOpen && (autoHide ? !isHovered && !isPinned : collapsedProp);
   const shouldHide = fullscreen || browserFullscreen;
 
   const handleToggleCollapse = () => {
@@ -147,22 +150,25 @@ export function Sidebar({
         <Link
           href={homeHref}
           className="focus-visible:ring-primary/50 flex items-center gap-2.5 rounded-lg pr-1 outline-none focus-visible:ring-2"
-          aria-label="GU-LMS — home"
+          aria-label={`${institutionName} — home`}
         >
-          <BrandMark size="md" />
+          <BrandMark size="md" logoUrl={institution.logoUrl} />
           <span
             className={cn(
-              "flex flex-col overflow-hidden whitespace-nowrap transition-[max-width,opacity,transform] duration-200 ease-out",
+              "flex min-w-0 flex-col overflow-hidden transition-[max-width,opacity,transform] duration-200 ease-out",
               collapsed
                 ? "pointer-events-none max-w-0 -translate-x-2 opacity-0"
                 : "max-w-[11rem] translate-x-0 opacity-100"
             )}
           >
-            <span className="text-[15px] leading-5 font-semibold tracking-tight">
-              GU<span className="text-primary">-</span>LMS
+            <span className="truncate text-[15px] leading-5 font-semibold tracking-tight whitespace-nowrap">
+              {productName}
             </span>
-            <span className="text-muted-foreground text-[9px] font-medium tracking-[0.2em] uppercase">
-              Gracious University
+            <span
+              className="text-muted-foreground line-clamp-2 text-[9px] leading-3 font-medium tracking-[0.2em] break-words whitespace-normal uppercase"
+              title={institutionName}
+            >
+              {institutionName}
             </span>
           </span>
         </Link>
@@ -182,7 +188,7 @@ export function Sidebar({
       {/* Navigation */}
       <nav
         className={cn(
-          "pb-safe min-h-0 flex-1 scrollbar-none overflow-y-auto overscroll-contain p-3 md:min-h-0 md:flex-none md:overflow-visible md:overscroll-auto",
+          "pb-safe min-h-0 flex-1 scrollbar-none overflow-y-auto overscroll-contain p-3",
           collapsed && "px-2"
         )}
         data-scroll-region
@@ -244,9 +250,11 @@ export function Sidebar({
             collapsed ? "hidden" : "translate-x-0 opacity-100"
           )}
         >
-          <span className="text-[11px] leading-4 font-semibold">Secured session</span>
+          <span className="text-[11px] leading-4 font-semibold">
+            {institution.sessionLabel ?? "Secured session"}
+          </span>
           <span className="text-muted-foreground text-[9px] leading-4">
-            Gracious University · GU-LMS
+            {institution.tagline ?? `${institutionName} · ${productName}`}
           </span>
         </span>
         <Button

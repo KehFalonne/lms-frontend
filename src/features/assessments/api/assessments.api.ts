@@ -5,6 +5,8 @@ import type {
   AssessmentDetail,
   AttemptLive,
   AttemptResult,
+  CAMonitoringPayload,
+  CASession,
   MyAssessment,
 } from "../types/assessment.types";
 
@@ -248,19 +250,19 @@ export async function createBankQuestion(bankId: string, payload: CreateQuestion
 // ── CA exam workflow ──────────────────────────────────────────────
 
 export async function enterAssessmentCode(assessmentId: string, code: string) {
-  return post<ApiResponse<AttemptLive>>(`/assessments/${assessmentId}/enter-with-code/`, {
+  return post<ApiResponse<AttemptLive>>(endpoints.assessments.enterWithCode(assessmentId), {
     code,
   });
 }
 
 export async function generateAccessCode(assessmentId: string) {
   return post<ApiResponse<{ code: string }>>(
-    `/assessments/${assessmentId}/generate-code/`
+    endpoints.assessments.generateCode(assessmentId)
   );
 }
 
 export async function setAccessCode(assessmentId: string, code: string) {
-  return post<ApiResponse<unknown>>(`/assessments/${assessmentId}/set-code/`, { code });
+  return post<ApiResponse<unknown>>(endpoints.assessments.setCode(assessmentId), { code });
 }
 
 export async function logProctoringEvent(
@@ -308,33 +310,18 @@ export interface AssessmentAttemptRow {
 
 export async function listAssessmentAttempts(assessmentId: string) {
   return get<ApiResponse<AssessmentAttemptRow[]>>(
-    `/assessments/${assessmentId}/attempts/`
+    endpoints.assessments.attempts(assessmentId)
   );
 }
 
-export interface CAMonitoringStudent {
-  id: string;
-  student: {
-    id: string;
-    universityId: string;
-    firstName: string;
-    lastName: string;
-  };
-  status: string;
-  startedAt: string;
-  lastHeartbeatAt: string | null;
-  violationCount: number;
-  latestEvent: { type: string; createdAt: string } | null;
+export async function getCASessions() {
+  return get<ApiResponse<CASession[]>>(endpoints.caSessions);
 }
 
 export async function getCAMonitoring(assessmentId: string) {
-  return get<
-    ApiResponse<{
-      assessment: { title: string; hasAccessCode?: boolean };
-      invigilator: { id: string; name: string } | null;
-      students: CAMonitoringStudent[];
-    }>
-  >(`/assessments/${assessmentId}/ca-monitoring/`);
+  return get<ApiResponse<CAMonitoringPayload>>(
+    endpoints.assessments.caMonitoring(assessmentId)
+  );
 }
 
 export interface CAInvigilator {
@@ -346,7 +333,7 @@ export interface CAInvigilator {
 }
 
 export async function listCAInvigilators() {
-  return get<ApiResponse<CAInvigilator[]>>("/ca-invigilators/");
+  return get<ApiResponse<CAInvigilator[]>>(endpoints.caInvigilators);
 }
 
 export async function assignCAInvigilator(
@@ -354,7 +341,7 @@ export async function assignCAInvigilator(
   invigilatorId: string | null
 ) {
   return patch<ApiResponse<{ assessmentId: string; invigilator: CAInvigilator | null }>>(
-    `/assessments/${assessmentId}/ca-invigilator/`,
+    endpoints.assessments.caInvigilator(assessmentId),
     { invigilatorId }
   );
 }
@@ -367,7 +354,7 @@ export async function applyCAInvigilatorAction(
   message?: string
 ) {
   return post<ApiResponse<{ attemptId: string; status: string }>>(
-    `/assessments/${assessmentId}/ca-monitoring/`,
+    endpoints.assessments.caMonitoring(assessmentId),
     { attemptId, action, ...(message ? { message } : {}) }
   );
 }

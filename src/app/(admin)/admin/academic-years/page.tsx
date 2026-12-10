@@ -7,7 +7,6 @@ import { Badge } from "@/components/ui/badge";
 import { ResourceTable } from "@/features/admin/components/resource-table";
 import { post } from "@/lib/api/client";
 import { normalizeError } from "@/lib/api/errors";
-import { ADMIN_ROLES } from "@/lib/constants/routes";
 
 interface AcademicYear {
   id: string;
@@ -30,12 +29,15 @@ export default function AcademicYearsPage() {
   });
 
   return (
-    <AuthGate requiredRoles={ADMIN_ROLES}>
+    <AuthGate requiredPermission="academics.view">
       <ResourceTable<AcademicYear>
         title="Academic Years"
         description="Academic sessions."
         endpoint="/academic-years/"
         queryKey="admin-academic-years"
+        createPermission="academics.manage"
+        updatePermission="academics.manage"
+        deletePermission="academics.manage"
         emptyIcon={Calendar}
         columns={[
           { key: "name", header: "Name", render: (r) => <strong>{r.name}</strong> },
@@ -59,6 +61,7 @@ export default function AcademicYearsPage() {
             label: "Set current",
             onClick: (r) => setCurrent.mutate(r.id),
             disabled: (r) => r.isCurrent,
+            permission: "academics.manage",
           },
         ]}
         fields={[

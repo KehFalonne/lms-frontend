@@ -16,6 +16,7 @@ import {
 } from "../api/admin.api";
 import { normalizeError } from "@/lib/api/errors";
 import type { CreateUserPayload } from "../types/admin.types";
+import { useAuth } from "@/features/auth/hooks/useAuth";
 
 export function useAdminUsers(params: {
   page?: number;
@@ -47,13 +48,25 @@ export function useUserRoles(id: string | null) {
   });
 }
 
+function invalidateUserCaches(qc: ReturnType<typeof useQueryClient>, id?: string) {
+  qc.invalidateQueries({ queryKey: ["admin-users"] });
+  qc.invalidateQueries({ queryKey: ["admin-user"] });
+  qc.invalidateQueries({ queryKey: ["staff-students"] });
+  qc.invalidateQueries({ queryKey: ["staff-student-detail"] });
+  qc.invalidateQueries({ queryKey: ["staff-dashboard-students"] });
+  if (id) {
+    qc.invalidateQueries({ queryKey: ["admin-user", id] });
+    qc.invalidateQueries({ queryKey: ["staff-student-detail", id] });
+  }
+}
+
 export function useCreateUser() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: CreateUserPayload) => createUser(payload),
     onSuccess: () => {
       toast.success("User created");
-      qc.invalidateQueries({ queryKey: ["admin-users"] });
+      invalidateUserCaches(qc);
     },
     onError: (err) => toast.error(normalizeError(err).message),
   });
@@ -65,8 +78,7 @@ export function useUpdateUser(id: string) {
     mutationFn: (payload: Parameters<typeof updateUser>[1]) => updateUser(id, payload),
     onSuccess: () => {
       toast.success("User updated");
-      qc.invalidateQueries({ queryKey: ["admin-user", id] });
-      qc.invalidateQueries({ queryKey: ["admin-users"] });
+      invalidateUserCaches(qc, id);
     },
     onError: (err) => toast.error(normalizeError(err).message),
   });
@@ -78,8 +90,7 @@ export function useActivateUser() {
     mutationFn: activateUser,
     onSuccess: () => {
       toast.success("User activated");
-      qc.invalidateQueries({ queryKey: ["admin-users"] });
-      qc.invalidateQueries({ queryKey: ["admin-user"] });
+      invalidateUserCaches(qc);
     },
     onError: (err) => toast.error(normalizeError(err).message),
   });
@@ -91,8 +102,7 @@ export function useDeactivateUser() {
     mutationFn: deactivateUser,
     onSuccess: () => {
       toast.success("User deactivated");
-      qc.invalidateQueries({ queryKey: ["admin-users"] });
-      qc.invalidateQueries({ queryKey: ["admin-user"] });
+      invalidateUserCaches(qc);
     },
     onError: (err) => toast.error(normalizeError(err).message),
   });
@@ -109,6 +119,7 @@ export function useResetUserPassword(userId: string) {
 
 export function useAssignUserRole(userId: string) {
   const qc = useQueryClient();
+  const { user, loadSession } = useAuth();
   return useMutation({
     mutationFn: (payload: {
       roleId: string;
@@ -117,10 +128,11 @@ export function useAssignUserRole(userId: string) {
       departmentId?: string;
       courseOfferingId?: string;
     }) => assignUserRole(userId, payload),
-    onSuccess: () => {
+    onSuccess: async () => {
       toast.success("Role assigned");
       qc.invalidateQueries({ queryKey: ["admin-user-roles", userId] });
       qc.invalidateQueries({ queryKey: ["admin-user", userId] });
+      if (user?.id === userId) await loadSession();
     },
     onError: (err) => toast.error(normalizeError(err).message),
   });
@@ -128,11 +140,13 @@ export function useAssignUserRole(userId: string) {
 
 export function useRevokeUserRole(userId: string) {
   const qc = useQueryClient();
+  const { user, loadSession } = useAuth();
   return useMutation({
     mutationFn: (assignmentId: string) => revokeUserRole(userId, assignmentId),
-    onSuccess: () => {
+    onSuccess: async () => {
       toast.success("Role revoked");
       qc.invalidateQueries({ queryKey: ["admin-user-roles", userId] });
+      if (user?.id === userId) await loadSession();
     },
     onError: (err) => toast.error(normalizeError(err).message),
   });

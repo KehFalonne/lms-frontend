@@ -33,11 +33,12 @@ export interface NavItem {
 }
 
 export interface WorkspaceOption {
+  key: WorkspaceKey;
   label: string;
   href: string;
 }
 
-export type WorkspaceKey = "admin" | "lecturer" | "invigilator" | "student";
+export type WorkspaceKey = "admin" | "lecturer" | "invigilator" | "staff" | "student";
 
 const STUDENT_NAV: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -64,45 +65,54 @@ const LECTURER_NAV: NavItem[] = [
 const INVIGILATOR_NAV: NavItem[] = [
   { label: "Invigilator Dashboard", href: "/invigilator/dashboard", icon: ClipboardList },
   { label: "CA Sessions", href: "/invigilator/sessions", icon: Shield },
-  { label: "Course Assessments", href: "/lecturer/courses", icon: FileQuestion },
   { label: "Notifications", href: "/invigilator/notifications", icon: Bell },
   { label: "Profile", href: "/profile", icon: User },
 ];
 
+const STAFF_NAV: NavItem[] = [
+  { label: "Dashboard", href: "/staff/dashboard", icon: LayoutDashboard },
+  { label: "Enrollment Processing", href: "/staff/enrollments", icon: Users },
+  { label: "Student Records", href: "/staff/students", icon: GraduationCap },
+  { label: "Course Offerings", href: "/staff/offerings", icon: BookOpen },
+  { label: "Notifications", href: "/notifications", icon: Bell },
+  { label: "Profile", href: "/profile", icon: User },
+];
+
 const ADMIN_NAV: NavItem[] = [
-  { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+  { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard, permission: "analytics.view" },
   {
     label: "Users & Access",
     icon: Users,
     children: [
-      { label: "Users", href: "/admin/users", icon: Users },
-      { label: "Roles", href: "/admin/roles", icon: Shield },
+      { label: "Users", href: "/admin/users", icon: Users, permission: "users.view" },
+      { label: "Roles", href: "/admin/roles", icon: Shield, permission: "roles.view" },
     ],
   },
   {
     label: "Academic Management",
     icon: School,
     children: [
-      { label: "Faculties", href: "/admin/faculties", icon: Building2 },
-      { label: "Departments", href: "/admin/departments", icon: School },
-      { label: "Programmes", href: "/admin/programmes", icon: BookMarked },
-      { label: "Courses", href: "/admin/courses", icon: BookOpen },
-      { label: "Course Offerings", href: "/admin/course-offerings", icon: Layers },
+      { label: "Faculties", href: "/admin/faculties", icon: Building2, permission: "academics.view" },
+      { label: "Departments", href: "/admin/departments", icon: School, permission: "academics.view" },
+      { label: "Programmes", href: "/admin/programmes", icon: BookMarked, permission: "academics.view" },
+      { label: "Courses", href: "/admin/courses", icon: BookOpen, permission: "courses.view" },
+      { label: "Course Offerings", href: "/admin/course-offerings", icon: Layers, permission: "courses.view" },
       {
         label: "Course Assessments",
         href: "/admin/courses/assessments",
         icon: FileQuestion,
         match: ["/admin/courses/*/assessments"],
+        permission: "assessments.view",
       },
-      { label: "Academic Years", href: "/admin/academic-years", icon: Calendar },
-      { label: "Semesters", href: "/admin/semesters", icon: Calendar },
+      { label: "Academic Years", href: "/admin/academic-years", icon: Calendar, permission: "academics.view" },
+      { label: "Semesters", href: "/admin/semesters", icon: Calendar, permission: "academics.view" },
     ],
   },
   {
     label: "Operations & Reports",
     icon: BarChart3,
     children: [
-      { label: "Reports", href: "/admin/reports", icon: BarChart3 },
+      { label: "Reports", href: "/admin/reports", icon: BarChart3, permission: "analytics.view" },
       { label: "CA Sessions", href: "/admin/ca-sessions", icon: ClipboardList },
       { label: "Calendar", href: "/calendar", icon: Calendar },
     ],
@@ -117,7 +127,7 @@ const ADMIN_NAV: NavItem[] = [
         icon: ScrollText,
         permission: "audit.view",
       },
-      { label: "Settings", href: "/admin/settings", icon: Settings },
+      { label: "Settings", href: "/admin/settings", icon: Settings, permission: "settings.manage" },
     ],
   },
   { label: "Profile", href: "/profile", icon: User },
@@ -144,6 +154,38 @@ export const ADMIN_ROLES = [
 ] as const;
 
 export const LECTURER_ROLES = ["LECTURER", "TEACHING_ASSISTANT", "HOD", "DEAN"] as const;
+
+const ADMIN_WORKSPACE_PERMISSIONS = [
+  "users.view",
+  "roles.view",
+  "academics.manage",
+  "courses.create",
+  "settings.manage",
+];
+
+function hasAdminWorkspaceAccess(roles: string[], permissions: string[]): boolean {
+  return (
+    roles.some((role) => (ADMIN_ROLES as readonly string[]).includes(role)) ||
+    ADMIN_WORKSPACE_PERMISSIONS.some((permission) => permissions.includes(permission))
+  );
+}
+
+function getAdminLanding(permissions: string[]): string {
+  if (permissions.includes("analytics.view")) return "/admin/dashboard";
+  if (permissions.includes("users.view")) return "/admin/users";
+  if (permissions.includes("roles.view")) return "/admin/roles";
+  if (permissions.includes("academics.view")) return "/admin/faculties";
+  if (permissions.includes("courses.view")) return "/admin/courses";
+  if (permissions.includes("assessments.view")) return "/admin/courses/assessments";
+  if (permissions.includes("audit.view")) return "/admin/audit-logs";
+  if (permissions.includes("settings.manage")) return "/admin/settings";
+  return "/admin/dashboard";
+}
+
+/** Staff workspace eligibility: employees flagged in the system (is_staff) or holding a staff profile. */
+export function isStaffEligible(isStaff: boolean, hasStaffProfile: boolean): boolean {
+  return isStaff || hasStaffProfile;
+}
 
 function filterNavByPermission(
   items: NavItem[],
@@ -173,7 +215,14 @@ export function getNavItems(
   isSuperuser = false
 ): NavItem[] {
   return filterNavByPermission(
-    resolveNavItems(roles, hasStaffProfile, workspace, hasStudentProfile, isStaff),
+    resolveNavItems(
+      roles,
+      hasStaffProfile,
+      workspace,
+      hasStudentProfile,
+      isStaff,
+      permissions
+    ),
     permissions,
     isSuperuser
   );
@@ -184,18 +233,20 @@ function resolveNavItems(
   hasStaffProfile = false,
   workspace?: WorkspaceKey,
   hasStudentProfile = false,
-  isStaff = false
+  isStaff = false,
+  permissions: string[] = []
 ): NavItem[] {
-  const isAdmin = roles.some((r) => (ADMIN_ROLES as readonly string[]).includes(r));
+  const canAccessAdmin = hasAdminWorkspaceAccess(roles, permissions);
   const isLecturer = roles.some((r) => (LECTURER_ROLES as readonly string[]).includes(r));
   const isStudent = roles.includes("STUDENT");
 
-  if (workspace === "admin" && isAdmin) return ADMIN_NAV;
-  if (workspace === "lecturer" && (isLecturer || isStaff)) return LECTURER_NAV;
+  if (workspace === "admin" && canAccessAdmin) return ADMIN_NAV;
+  if (workspace === "lecturer" && isLecturer) return LECTURER_NAV;
   if (workspace === "invigilator" && hasStaffProfile) return INVIGILATOR_NAV;
+  if (workspace === "staff" && isStaffEligible(isStaff, hasStaffProfile)) return STAFF_NAV;
   if (workspace === "student" && (isStudent || hasStudentProfile)) return STUDENT_NAV;
 
-  if (isAdmin) {
+  if (canAccessAdmin) {
     return [
       ...ADMIN_NAV,
       ...(isLecturer
@@ -207,9 +258,10 @@ function resolveNavItems(
       ...(hasStaffProfile ? INVIGILATOR_NAV.slice(0, 1) : []),
     ];
   }
-  if (isLecturer || isStaff)
+  if (isLecturer)
     return [...LECTURER_NAV, ...(hasStaffProfile ? INVIGILATOR_NAV.slice(0, 1) : [])];
-  if (hasStaffProfile) return INVIGILATOR_NAV;
+  if (hasStaffProfile && !isStaff) return INVIGILATOR_NAV;
+  if (isStaff) return STAFF_NAV;
   return isStudent || hasStudentProfile ? STUDENT_NAV : [];
 }
 
@@ -217,6 +269,7 @@ export function workspaceFromPathname(pathname: string): WorkspaceKey | undefine
   if (pathname.startsWith("/admin")) return "admin";
   if (pathname.startsWith("/lecturer")) return "lecturer";
   if (pathname.startsWith("/invigilator")) return "invigilator";
+  if (pathname.startsWith("/staff")) return "staff";
   if (
     pathname === "/dashboard" ||
     pathname.startsWith("/courses") ||
@@ -233,19 +286,27 @@ export function getWorkspaceOptions(
   roles: string[] = [],
   hasStaffProfile = false,
   hasStudentProfile = false,
-  isStaff = false
+  isStaff = false,
+  permissions: string[] = []
 ): WorkspaceOption[] {
   const options: WorkspaceOption[] = [];
-  const isAdmin = roles.some((r) => (ADMIN_ROLES as readonly string[]).includes(r));
+  const isAdmin = hasAdminWorkspaceAccess(roles, permissions);
   const isLecturer = roles.some((r) => (LECTURER_ROLES as readonly string[]).includes(r));
 
-  if (isAdmin) options.push({ label: "Administrator", href: "/admin/dashboard" });
-  if (isLecturer) options.push({ label: "Lecturer", href: "/lecturer/dashboard" });
-  if (isStaff && !isAdmin) options.push({ label: "Lecturer", href: "/lecturer/courses" });
+  if (isAdmin)
+    options.push({
+      key: "admin",
+      label: "Administrator",
+      href: getAdminLanding(permissions),
+    });
+  if (isLecturer)
+    options.push({ key: "lecturer", label: "Lecturer", href: "/lecturer/dashboard" });
+  if (isStaffEligible(isStaff, hasStaffProfile))
+    options.push({ key: "staff", label: "Staff", href: "/staff/dashboard" });
   if (hasStaffProfile)
-    options.push({ label: "Invigilator", href: "/invigilator/dashboard" });
+    options.push({ key: "invigilator", label: "Invigilator", href: "/invigilator/dashboard" });
   if (roles.includes("STUDENT") || hasStudentProfile)
-    options.push({ label: "Student", href: "/dashboard" });
+    options.push({ key: "student", label: "Student", href: "/dashboard" });
 
   return options;
 }
@@ -295,16 +356,17 @@ export function roleBasedLanding(
   roles: string[] = [],
   hasStaffProfile = false,
   hasStudentProfile = false,
-  isStaff = false
+  isStaff = false,
+  permissions: string[] = []
 ): string {
-  if (roles.some((r) => (ADMIN_ROLES as readonly string[]).includes(r))) {
-    return "/admin/dashboard";
+  if (hasAdminWorkspaceAccess(roles, permissions)) {
+    return getAdminLanding(permissions);
   }
   if (roles.some((r) => (LECTURER_ROLES as readonly string[]).includes(r))) {
     return "/lecturer/dashboard";
   }
-  if (hasStaffProfile) return "/invigilator/dashboard";
-  if (isStaff) return "/lecturer/courses";
+  if (hasStaffProfile && !isStaff) return "/invigilator/dashboard";
+  if (isStaff) return "/staff/dashboard";
   return hasStudentProfile ? "/dashboard" : "/";
 }
 

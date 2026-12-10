@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Check,
   ChevronDown,
   LogOut,
   Menu,
@@ -28,6 +29,7 @@ import {
 } from "@/lib/constants/routes";
 import { cn } from "@/lib/utils/cn";
 import { useTheme } from "@/components/providers/theme-provider";
+import { useInstitutionProfile } from "@/features/settings/hooks/useSettings";
 
 interface TopbarProps {
   onMenuClick?: () => void;
@@ -36,6 +38,7 @@ interface TopbarProps {
 export function Topbar({ onMenuClick }: TopbarProps) {
   const { user, logout } = useAuth();
   const { theme, setTheme } = useTheme();
+  const institution = useInstitutionProfile();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -55,7 +58,8 @@ export function Topbar({ onMenuClick }: TopbarProps) {
     user?.roles ?? [],
     hasStaffProfile,
     Boolean(user?.studentProfile),
-    isStaff
+    isStaff,
+    user?.permissions ?? []
   );
   const section = bestMatchNavItem(navItems, pathname);
   const SectionIcon = section?.icon;
@@ -109,12 +113,13 @@ export function Topbar({ onMenuClick }: TopbarProps) {
             user?.roles ?? [],
             hasStaffProfile,
             Boolean(user?.studentProfile),
-            isStaff
+            isStaff,
+            user?.permissions ?? []
           )}
           className="focus-visible:ring-primary/50 flex items-center gap-2 rounded-lg outline-none focus-visible:ring-2 md:hidden"
           aria-label="GU-LMS — home"
         >
-          <BrandMark size="sm" />
+          <BrandMark size="sm" logoUrl={institution.logoUrl} />
           <span className="text-[15px] font-semibold tracking-tight">
             GU<span className="text-primary">-</span>LMS
           </span>
@@ -138,7 +143,7 @@ export function Topbar({ onMenuClick }: TopbarProps) {
             </>
           ) : (
             <>
-              <BrandMark size="sm" />
+              <BrandMark size="sm" logoUrl={institution.logoUrl} />
               <p className="text-sm font-semibold tracking-tight">
                 GU<span className="text-primary">-</span>LMS
               </p>
@@ -210,17 +215,25 @@ export function Topbar({ onMenuClick }: TopbarProps) {
                   <p className="text-muted-foreground px-3 pt-2 pb-1 text-[10px] font-semibold tracking-[0.14em] uppercase">
                     Switch workspace
                   </p>
-                  {workspaces.map((workspace) => (
-                    <Link
-                      key={workspace.href}
-                      href={workspace.href}
-                      onClick={() => setOpen(false)}
-                      role="menuitem"
-                      className="hover:bg-surface focus-visible:ring-primary/40 flex min-h-10 items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors outline-none focus-visible:ring-2"
-                    >
-                      {workspace.label}
-                    </Link>
-                  ))}
+                  {workspaces.map((workspace) => {
+                    const active = workspaceFromPathname(pathname) === workspace.key;
+                    return (
+                      <Link
+                        key={workspace.href}
+                        href={workspace.href}
+                        onClick={() => setOpen(false)}
+                        role="menuitem"
+                        aria-current={active ? "page" : undefined}
+                        className={cn(
+                          "hover:bg-surface focus-visible:ring-primary/40 flex min-h-10 items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors outline-none focus-visible:ring-2",
+                          active && "bg-primary/10 text-primary"
+                        )}
+                      >
+                        {workspace.label}
+                        {active && <Check className="h-4 w-4" aria-hidden />}
+                      </Link>
+                    );
+                  })}
                 </>
               )}
 

@@ -25,7 +25,7 @@ import {
   useUserRoles,
 } from "@/features/admin/hooks/useAdminUsers";
 import { useRoles } from "@/features/admin/hooks/useAdminRoles";
-import { ADMIN_ROLES } from "@/lib/constants/routes";
+import { useAuth } from "@/features/auth/hooks/useAuth";
 import { formatDateTime } from "@/lib/utils/format";
 import { UserFormDialog } from "@/features/admin/components/user-form-dialog";
 
@@ -35,7 +35,7 @@ export default function AdminUserDetailPage({
   params: Promise<{ userId: string }>;
 }) {
   return (
-    <AuthGate requiredRoles={ADMIN_ROLES}>
+    <AuthGate requiredPermission="users.view">
       <UserDetailContent params={params} />
     </AuthGate>
   );
@@ -43,6 +43,7 @@ export default function AdminUserDetailPage({
 
 function UserDetailContent({ params }: { params: Promise<{ userId: string }> }) {
   const { userId } = use(params);
+  const { hasPermission } = useAuth();
   const userQ = useAdminUser(userId);
   const rolesQ = useUserRoles(userId);
   const allRolesQ = useRoles();
@@ -93,12 +94,16 @@ function UserDetailContent({ params }: { params: Promise<{ userId: string }> }) 
         description={`${user.universityId} · ${user.email}`}
         actions={
           <>
-            <UserFormDialog user={user} />
-            <Button variant="outline" onClick={() => setResetOpen(true)}>
-              <KeyRound className="mr-1.5 h-4 w-4" />
-              Reset password
-            </Button>
-            {user.isActive ? (
+            {hasPermission("users.update") && (
+              <>
+                <UserFormDialog user={user} />
+                <Button variant="outline" onClick={() => setResetOpen(true)}>
+                  <KeyRound className="mr-1.5 h-4 w-4" />
+                  Reset password
+                </Button>
+              </>
+            )}
+            {user.isActive && hasPermission("users.deactivate") ? (
               <Button
                 variant="outline"
                 onClick={() => deactivate.mutate(user.id)}
@@ -107,7 +112,7 @@ function UserDetailContent({ params }: { params: Promise<{ userId: string }> }) 
                 <UserX className="mr-1.5 h-4 w-4" />
                 Deactivate
               </Button>
-            ) : (
+            ) : !user.isActive && hasPermission("users.activate") ? (
               <Button
                 onClick={() => activate.mutate(user.id)}
                 loading={activate.isPending}
@@ -115,7 +120,7 @@ function UserDetailContent({ params }: { params: Promise<{ userId: string }> }) 
                 <UserCheck className="mr-1.5 h-4 w-4" />
                 Activate
               </Button>
-            )}
+            ) : null}
           </>
         }
       />
@@ -159,6 +164,7 @@ function UserDetailContent({ params }: { params: Promise<{ userId: string }> }) 
       <Card className="mt-4">
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="text-base">Roles</CardTitle>
+          {hasPermission("users.assign_role") && (
           <Button
             size="sm"
             variant="outline"
@@ -170,6 +176,7 @@ function UserDetailContent({ params }: { params: Promise<{ userId: string }> }) 
             <ShieldCheck className="mr-1.5 h-4 w-4" />
             Assign role
           </Button>
+          )}
         </CardHeader>
         <CardContent>
           {rolesQ.isLoading && <Skeleton className="h-20 w-full" />}
@@ -198,7 +205,7 @@ function UserDetailContent({ params }: { params: Promise<{ userId: string }> }) 
                       {formatDateTime(a.assignedAt)}
                     </p>
                   </div>
-                  <Button
+                  {hasPermission("users.assign_role") && <Button
                     variant="ghost"
                     size="sm"
                     className="text-danger"
@@ -207,7 +214,7 @@ function UserDetailContent({ params }: { params: Promise<{ userId: string }> }) 
                   >
                     <Trash2 className="mr-1 h-3.5 w-3.5" />
                     Revoke
-                  </Button>
+                  </Button>}
                 </li>
               ))}
             </ul>

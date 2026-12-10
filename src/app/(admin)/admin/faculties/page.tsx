@@ -3,7 +3,6 @@ import { Building2 } from "lucide-react";
 import { AuthGate } from "@/components/layout/auth-gate";
 import { Badge } from "@/components/ui/badge";
 import { ResourceTable } from "@/features/admin/components/resource-table";
-import { ADMIN_ROLES } from "@/lib/constants/routes";
 
 interface Faculty {
   id: string;
@@ -15,12 +14,15 @@ interface Faculty {
 
 export default function FacultiesPage() {
   return (
-    <AuthGate requiredRoles={ADMIN_ROLES}>
+    <AuthGate requiredPermission="academics.view">
       <ResourceTable<Faculty>
         title="Faculties"
         description="University faculties."
         endpoint="/faculties/"
         queryKey="admin-faculties"
+        createPermission="academics.manage"
+        updatePermission="academics.manage"
+        deletePermission="academics.manage"
         emptyIcon={Building2}
         columns={[
           { key: "code", header: "Code", render: (r) => <strong>{r.code}</strong> },

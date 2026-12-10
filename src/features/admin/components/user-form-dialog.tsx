@@ -104,13 +104,27 @@ const schema = z
 type FormInput = z.input<typeof schema>;
 type FormOutput = z.output<typeof schema>;
 
-export function UserFormDialog({ user }: { user?: AdminUser | null }) {
+type ProfileType = "student" | "staff" | "none";
+
+export function UserFormDialog({
+  user,
+  forcedProfileType,
+  createLabel = "New User",
+  editLabel = "Edit user",
+}: {
+  user?: AdminUser | null;
+  /** When set, locks the profile type selector (e.g. staff student records). */
+  forcedProfileType?: ProfileType;
+  createLabel?: string;
+  editLabel?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const create = useCreateUser();
   const update = useUpdateUser(user?.id ?? "");
   const isEditing = Boolean(user);
+  const defaultRoleType: ProfileType = forcedProfileType ?? "student";
 
   const {
     register,
@@ -130,7 +144,7 @@ export function UserFormDialog({ user }: { user?: AdminUser | null }) {
       lastName: "",
       phone: "",
       status: "ACTIVE",
-      roleType: "student",
+      roleType: defaultRoleType,
       facultyId: "",
       departmentId: "",
       programmeId: "",
@@ -145,12 +159,38 @@ export function UserFormDialog({ user }: { user?: AdminUser | null }) {
   });
 
   useEffect(() => {
-    if (!open || !user) return;
-    const profileType = user.studentProfile
-      ? "student"
-      : user.staffProfile
-        ? "staff"
-        : "none";
+    if (!open) return;
+    if (!user) {
+      reset({
+        email: "",
+        universityId: "",
+        password: "",
+        firstName: "",
+        middleName: "",
+        lastName: "",
+        phone: "",
+        status: "ACTIVE",
+        roleType: defaultRoleType,
+        facultyId: "",
+        departmentId: "",
+        programmeId: "",
+        matriculeNumber: "",
+        currentLevel: 100,
+        admissionYear: new Date().getFullYear(),
+        admissionDate: "",
+        studentStatus: "ACTIVE",
+        staffNumber: "",
+        jobTitle: "",
+      });
+      return;
+    }
+    const profileType: ProfileType = forcedProfileType
+      ? forcedProfileType
+      : user.studentProfile
+        ? "student"
+        : user.staffProfile
+          ? "staff"
+          : "none";
     reset({
       email: user.email,
       universityId: user.universityId,
@@ -172,7 +212,7 @@ export function UserFormDialog({ user }: { user?: AdminUser | null }) {
       staffNumber: user.staffProfile?.staffNumber ?? "",
       jobTitle: user.staffProfile?.jobTitle ?? "",
     });
-  }, [open, user, reset]);
+  }, [open, user, reset, forcedProfileType, defaultRoleType]);
 
   const roleType = watch("roleType");
   const facultyId = watch("facultyId");
@@ -275,11 +315,11 @@ export function UserFormDialog({ user }: { user?: AdminUser | null }) {
       >
         {isEditing ? (
           <>
-            <Pencil className="mr-1.5 h-4 w-4" /> Edit user
+            <Pencil className="mr-1.5 h-4 w-4" /> {editLabel}
           </>
         ) : (
           <>
-            <Plus className="mr-1.5 h-4 w-4" /> New User
+            <Plus className="mr-1.5 h-4 w-4" /> {createLabel}
           </>
         )}
       </Button>
@@ -287,11 +327,15 @@ export function UserFormDialog({ user }: { user?: AdminUser | null }) {
       <Dialog
         open={open}
         onClose={() => !isPending && setOpen(false)}
-        title={isEditing ? "Edit user" : "New User"}
+        title={isEditing ? editLabel : createLabel}
         description={
           isEditing
-            ? "Update the account and its academic or staff profile."
-            : "Create a user account. Roles can be assigned afterward."
+            ? forcedProfileType === "student"
+              ? "Update the student account and academic profile."
+              : "Update the account and its academic or staff profile."
+            : forcedProfileType === "student"
+              ? "Create a student account with an academic profile."
+              : "Create a user account. Roles can be assigned afterward."
         }
         size="lg"
         locked={isPending}
@@ -396,17 +440,19 @@ export function UserFormDialog({ user }: { user?: AdminUser | null }) {
             </div>
           </div>
 
-          <div>
-            <label className="mb-1.5 block text-sm font-medium">Profile type</label>
-            <Select
-              {...register("roleType")}
-              options={[
-                { value: "student", label: "Student (creates student profile)" },
-                { value: "staff", label: "Staff (creates staff profile)" },
-                { value: "none", label: "None (bare user)" },
-              ]}
-            />
-          </div>
+          {!forcedProfileType ? (
+            <div>
+              <label className="mb-1.5 block text-sm font-medium">Profile type</label>
+              <Select
+                {...register("roleType")}
+                options={[
+                  { value: "student", label: "Student (creates student profile)" },
+                  { value: "staff", label: "Staff (creates staff profile)" },
+                  { value: "none", label: "None (bare user)" },
+                ]}
+              />
+            </div>
+          ) : null}
 
           {roleType !== "none" && (
             <div className="grid gap-4 sm:grid-cols-3">

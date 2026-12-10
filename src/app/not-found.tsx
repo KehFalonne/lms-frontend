@@ -31,7 +31,8 @@ export default function NotFound() {
         user.roles,
         Boolean(user.staffProfile),
         Boolean(user.studentProfile),
-        Boolean(user.isStaff)
+        Boolean(user.isStaff),
+        user.permissions
       )
     : "/login";
   const homeLabel = isAuthenticated ? "Go to dashboard" : "Go to sign in";

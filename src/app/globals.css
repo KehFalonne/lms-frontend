@@ -198,6 +198,22 @@
     letter-spacing: 0.002em;
   }
 
+  .lesson-content [data-align="left"] {
+    text-align: left;
+  }
+
+  .lesson-content [data-align="center"] {
+    text-align: center;
+  }
+
+  .lesson-content [data-align="right"] {
+    text-align: right;
+  }
+
+  .lesson-content [data-align="justify"] {
+    text-align: justify;
+  }
+
   .lesson-document {
     width: 100%;
     max-width: 52rem;

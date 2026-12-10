@@ -36,8 +36,8 @@ function AuditLogsContent() {
   const debouncedActor = useDebounce(actor, 300);
 
   const { data: facets } = useAuditFacets();
-  const actions = facets?.data?.actions ?? [];
-  const entityTypes = facets?.data?.entityTypes ?? [];
+  const actions = Array.from(new Set(facets?.data?.actions ?? []));
+  const entityTypes = Array.from(new Set(facets?.data?.entityTypes ?? []));
 
   const { data, isLoading, isError, refetch } = useAuditLogs({
     page,

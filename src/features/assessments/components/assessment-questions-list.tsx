@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Check, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { GlassCard } from "@/components/ui/glass-card";
 import { Input } from "@/components/ui/input";
 import {
   useAssessmentQuestions,
@@ -45,7 +45,7 @@ export function AssessmentQuestionsList({ assessmentId }: Props) {
   return (
     <div className="space-y-2">
       {rows.map((row, idx) => (
-        <Card key={row.id} className="p-3 sm:p-4">
+        <GlassCard key={row.id} className="p-3 sm:p-4">
           <div className="flex items-start gap-2 sm:gap-3">
             <div className="flex shrink-0 flex-col items-center gap-1">
               <span className="text-muted-foreground font-mono text-xs">{idx + 1}</span>
@@ -142,7 +142,7 @@ export function AssessmentQuestionsList({ assessmentId }: Props) {
               </Button>
             </div>
           </div>
-        </Card>
+        </GlassCard>
       ))}
     </div>
   );

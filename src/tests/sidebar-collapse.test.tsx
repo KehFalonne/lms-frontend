@@ -9,6 +9,14 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
+vi.mock("@/features/settings/hooks/useSettings", () => ({
+  useInstitutionProfile: () => ({
+    name: null,
+    contactEmail: null,
+    tagline: null,
+  }),
+}));
+
 import { Sidebar } from "@/components/layout/sidebar";
 import { useAuthStore } from "@/stores/auth.store";
 import type { AuthUser } from "@/features/auth/types/auth.types";
@@ -45,23 +53,17 @@ describe("Sidebar collapse", () => {
     const onToggle = vi.fn();
     const { rerender } = render(<Sidebar onToggleCollapsed={onToggle} />);
 
-    expect(
-      screen.getByRole("button", { name: "Collapse sidebar" })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Collapse sidebar" })).toBeInTheDocument();
 
     rerender(<Sidebar collapsed onToggleCollapsed={onToggle} />);
-    expect(
-      screen.getByRole("button", { name: "Expand sidebar" })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument();
   });
 
   it("calls onToggleCollapsed when the toggle is clicked", async () => {
     const onToggle = vi.fn();
     render(<Sidebar onToggleCollapsed={onToggle} />);
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Collapse sidebar" })
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
     expect(onToggle).toHaveBeenCalledTimes(1);
   });
 

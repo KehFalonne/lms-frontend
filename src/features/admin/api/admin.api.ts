@@ -14,7 +14,13 @@ import type {
 
 // ── Users ─────────────────────────────────────────────────────────
 
-export async function listUsers(params?: PaginatedParams & { status?: string }) {
+export async function listUsers(
+  params?: PaginatedParams & {
+    status?: string;
+    profile_type?: "student" | "staff";
+    isStaff?: boolean;
+  }
+) {
   return get<ApiResponse<AdminUser[]>>(endpoints.users.list, { params });
 }
 

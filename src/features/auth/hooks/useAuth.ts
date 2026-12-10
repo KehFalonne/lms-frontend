@@ -20,6 +20,12 @@ export function useAuth() {
   const setStatus = useAuthStore((s) => s.setStatus);
   const clear = useAuthStore((s) => s.clear);
 
+  const hasPermission = useCallback(
+    (permission: string) =>
+      Boolean(user?.isSuperuser || user?.permissions.includes(permission)),
+    [user]
+  );
+
   const loadSession = useCallback(async () => {
     if (!hasTokens()) {
       setStatus("unauthenticated");
@@ -74,6 +80,7 @@ export function useAuth() {
 
   return {
     user,
+    hasPermission,
     status,
     isAuthenticated: status === "authenticated",
     isLoading: status === "loading" || status === "unknown",

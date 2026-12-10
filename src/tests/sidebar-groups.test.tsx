@@ -9,6 +9,16 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
+vi.mock("@/features/settings/hooks/useSettings", () => ({
+  useInstitutionProfile: () => ({
+    name: "Example College of Engineering and Applied Sciences",
+    productName: "Campus Portal",
+    sessionLabel: "Protected workspace",
+    contactEmail: null,
+    tagline: "Learning for everyone",
+  }),
+}));
+
 import { Sidebar } from "@/components/layout/sidebar";
 import { useAuthStore } from "@/stores/auth.store";
 import type { AuthUser } from "@/features/auth/types/auth.types";
@@ -43,6 +53,16 @@ describe("Sidebar admin groups", () => {
 
   it("renders group headers with children collapsed", () => {
     render(<Sidebar />);
+
+    expect(screen.getByText("Campus Portal")).toBeInTheDocument();
+    const longInstitutionName =
+      "Example College of Engineering and Applied Sciences";
+    const institutionName = screen.getByText(longInstitutionName);
+    expect(institutionName).toBeInTheDocument();
+    expect(institutionName).toHaveClass("line-clamp-2", "whitespace-normal");
+    expect(institutionName).toHaveAttribute("title", longInstitutionName);
+    expect(screen.getByText("Protected workspace")).toBeInTheDocument();
+    expect(screen.getByText("Learning for everyone")).toBeInTheDocument();
 
     const usersGroup = screen.getByRole("button", { name: /Users & Access/i });
     const academicGroup = screen.getByRole("button", { name: /Academic Management/i });

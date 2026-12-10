@@ -1,6 +1,12 @@
 "use client";
 
-import { use, useEffect, useRef, useState } from "react";
+import {
+  use,
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent as ReactClipboardEvent,
+} from "react";
 import {
   BookOpen,
   Code2,
@@ -46,8 +52,15 @@ import type {
   CourseModule,
   ManageContentItem,
 } from "@/features/content/types/content.types";
-import { normalizeVideoUrl } from "@/features/content/utils/video-url";
-import { sanitizeContentHtml } from "@/features/content/utils/content-html";
+import { importContentFromUrl } from "@/features/content/api/content.api";
+import { normalizeError } from "@/lib/api/errors";
+import { getDownloadUrl, uploadFile } from "@/features/files/api/files.api";
+import { generateMediaThumbnail } from "@/features/content/utils/media-thumbnail";
+import { normalizeVideoSourceUrl } from "@/features/content/utils/video-url";
+import {
+  cleanPastedHtml,
+  sanitizeContentHtml,
+} from "@/features/content/utils/content-html";
 import { useDebounce } from "@/hooks/useDebounce";
 
 export default function LecturerContentPage({
@@ -193,13 +206,14 @@ function ModuleCard({ module, courseId }: { module: CourseModule; courseId: stri
   const [attachmentFiles, setAttachmentFiles] = useState<UploadedFile[]>([]);
   const [formError, setFormError] = useState("");
 
-  function submit() {
+  async function submit() {
     if (!form.title.trim()) return;
     const externalUrl =
       form.contentType === "VIDEO"
-        ? normalizeVideoUrl(form.externalUrl)
+        ? normalizeVideoSourceUrl(form.externalUrl)
         : form.externalUrl.trim();
-    const uploadedFileId = files.find((file) => file.status === "done")?.fileId;
+    const uploadedEntry = files.find((file) => file.status === "done");
+    const uploadedFileId = uploadedEntry?.fileId;
     if (form.contentType === "TEXT" && !form.body.trim()) {
       setFormError("Enter the lesson text.");
       return;
@@ -230,6 +244,10 @@ function ModuleCard({ module, courseId }: { module: CourseModule; courseId: stri
       return;
     }
     setFormError("");
+    const thumbnailFileId = await ensureThumbnailFileId(
+      form.contentType,
+      uploadedEntry
+    );
     create.mutate(
       {
         moduleId,
@@ -238,6 +256,7 @@ function ModuleCard({ module, courseId }: { module: CourseModule; courseId: stri
           title: form.title.trim(),
           externalUrl: externalUrl ?? "",
           fileId: uploadedFileId,
+          thumbnailFileId,
           attachmentIds: attachmentFiles
             .filter((file) => file.status === "done" && file.fileId)
             .map((file) => file.fileId!),
@@ -274,14 +293,35 @@ function ModuleCard({ module, courseId }: { module: CourseModule; courseId: stri
           tone="info"
           title={
             <span className="flex min-w-0 flex-col">
-              <span className="text-muted-foreground text-[9px] font-semibold tracking-[0.18em] uppercase">
+              <span className="text-muted-foreground flex items-center gap-2 text-[9px] font-semibold tracking-[0.18em] uppercase">
                 Module {module.position}
+                <Badge variant={module.isPublished ? "success" : "default"}>
+                  {module.isPublished ? "Published" : "Draft"}
+                </Badge>
               </span>
               <span className="truncate text-sm font-semibold">{title}</span>
             </span>
           }
           right={
             <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  updateModule.mutate({
+                    moduleId,
+                    payload: {
+                      title: module.title,
+                      description: module.description,
+                      isPublished: !module.isPublished,
+                    },
+                  })
+                }
+                loading={updateModule.isPending}
+              >
+                <Send className="mr-1.5 h-4 w-4" />
+                {module.isPublished ? "Unpublish" : "Publish"}
+              </Button>
               <Button size="sm" variant="ghost" onClick={() => setEditModuleOpen(true)}>
                 <Pencil className="mr-1.5 h-4 w-4" /> Edit module
               </Button>
@@ -414,11 +454,24 @@ function ModuleCard({ module, courseId }: { module: CourseModule; courseId: stri
           {(form.contentType === "TEXT" ||
             form.contentType === "DOCUMENT" ||
             form.contentType === "PDF") && (
-            <RichTextEditor
-              value={form.body}
-              onChange={(body) => setForm({ ...form, body })}
-              placeholder="Lesson content"
-            />
+            <>
+              <RichTextEditor
+                value={form.body}
+                onChange={(body) => setForm({ ...form, body })}
+                placeholder="Lesson content"
+              />
+              <ImportUrlButton
+                onImport={(html) =>
+                  setForm({
+                    ...form,
+                    body: form.body ? `${form.body}<p><br></p>${html}` : html,
+                  })
+                }
+                onImportMedia={(contentType, url) =>
+                  setForm({ ...form, contentType, externalUrl: url })
+                }
+              />
+            </>
           )}
           {form.contentType === "TEXT" && (
             <FileUploader
@@ -466,12 +519,15 @@ function ModuleCard({ module, courseId }: { module: CourseModule; courseId: stri
             />
           )}
           {["VIDEO", "AUDIO", "PDF", "LINK", "EMBED"].includes(form.contentType) && (
-            <Input
-              value={form.externalUrl}
-              onChange={(e) => setForm({ ...form, externalUrl: e.target.value })}
-              placeholder="https://..."
-              type="url"
-            />
+            <>
+              <Input
+                value={form.externalUrl}
+                onChange={(e) => setForm({ ...form, externalUrl: e.target.value })}
+                placeholder="https://..."
+                type="url"
+              />
+              <ExternalUrlHint contentType={form.contentType} />
+            </>
           )}
           <label className="flex items-center gap-2 text-sm">
             <input
@@ -585,6 +641,30 @@ function ChapterEditor({
   );
 }
 
+/**
+ * Generate + upload a thumbnail for an uploaded VIDEO/AUDIO file.
+ * Returns the thumbnail file ID, or the existing one when unchanged.
+ */
+async function ensureThumbnailFileId(
+  contentType: ContentType,
+  uploaded: UploadedFile | undefined,
+  existing?: string | null
+): Promise<string | undefined> {
+  if (contentType !== "VIDEO") {
+    return undefined;
+  }
+  if (uploaded?.status === "done" && uploaded._file) {
+    const blob = await generateMediaThumbnail(uploaded._file);
+    if (blob) {
+      const thumb = new window.File([blob], "thumbnail.png", {
+        type: "image/png",
+      });
+      return uploadFile(thumb, undefined, "thumbnails");
+    }
+  }
+  return existing ?? undefined;
+}
+
 function validateChapters(chapters: AudioChapter[]): string | null {
   let previousStart = -1;
   for (const [index, chapter] of chapters.entries()) {
@@ -638,6 +718,19 @@ function RichTextEditor({
     onChange(editorRef.current?.innerHTML ?? "");
   }
 
+  // Pasting from Word/Google Docs brings heavy HTML (mso- classes, <style>
+  // blocks, conditional comments). Sanitize it to the lesson whitelist and
+  // insert the clean markup at the caret instead of the raw clipboard HTML.
+  function handlePaste(event: ReactClipboardEvent<HTMLDivElement>) {
+    const html = event.clipboardData.getData("text/html");
+    if (!html) return; // plain-text paste — let the browser handle it
+    event.preventDefault();
+    const clean = cleanPastedHtml(html);
+    editorRef.current?.focus();
+    document.execCommand("insertHTML", false, clean);
+    onChange(editorRef.current?.innerHTML ?? "");
+  }
+
   return (
     <div className="space-y-2">
       <div className="border-border bg-muted/30 flex flex-wrap gap-1 rounded-t-md border border-b-0 p-2">
@@ -671,12 +764,162 @@ function RichTextEditor({
         aria-label={placeholder}
         data-placeholder={placeholder}
         onInput={() => onChange(editorRef.current?.innerHTML ?? "")}
+        onPaste={handlePaste}
         className="lesson-content border-border bg-background min-h-[420px] w-full resize-y rounded-b-md border px-4 py-3 text-sm outline-none focus-within:ring-2 focus-within:ring-primary"
       />
       <p className="text-muted-foreground text-xs">
-        Type your lesson, select text, then choose a formatting button.
+        Type your lesson, select text, then choose a formatting button. You can
+        also paste formatted content from Word or Google Docs.
       </p>
     </div>
+  );
+}
+
+const MEDIA_TYPE_LABELS: Record<string, string> = {
+  VIDEO: "video",
+  AUDIO: "audio",
+  PDF: "PDF document",
+};
+
+function ExternalUrlHint({ contentType }: { contentType: ContentType }) {
+  const message =
+    contentType === "EMBED"
+      ? "Embeds support YouTube, Vimeo, Dailymotion, Loom, Spotify, SoundCloud, Google Drive/Docs, Free Music Archive tracks, and direct PDF/TXT/media files. Other sites may block embedding; their source link remains available."
+      : contentType === "VIDEO"
+        ? "Use a YouTube, Vimeo, Dailymotion, or Loom link, or a direct video-file URL. Other webpage links open as resources rather than playing inline."
+        : contentType === "AUDIO"
+          ? "Use a direct audio-file URL, a Free Music Archive track URL, or upload the audio. Other webpage links cannot play as audio."
+          : null;
+
+  return message ? <p className="text-muted-foreground text-xs">{message}</p> : null;
+}
+
+function ImportUrlButton({
+  onImport,
+  onImportMedia,
+}: {
+  onImport: (html: string) => void;
+  onImportMedia: (contentType: ContentType, url: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [detected, setDetected] = useState<{
+    type: string;
+    url: string;
+    html: string;
+  } | null>(null);
+
+  const reset = () => {
+    setOpen(false);
+    setUrl("");
+    setError("");
+    setDetected(null);
+  };
+
+  const submit = async () => {
+    const trimmed = url.trim();
+    if (!trimmed || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const res = await importContentFromUrl(trimmed);
+      const data = res.data;
+      if (data.detectedType && data.detectedType !== "TEXT") {
+        setDetected({ type: data.detectedType, url: data.url, html: data.html });
+      } else {
+        onImport(data.html);
+        reset();
+      }
+    } catch (err) {
+      setError(normalizeError(err).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => setOpen(true)}
+      >
+        <Link2 className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+        Import from URL
+      </Button>
+      <Dialog
+        open={open}
+        onClose={() => !busy && reset()}
+        title={
+          detected
+            ? "Media link detected"
+            : "Import content from a web page"
+        }
+        description={
+          detected
+            ? `This URL looks like a ${MEDIA_TYPE_LABELS[detected.type]?.toLowerCase() ?? "media"} source. Create it as that content type so students get the right player, or import the page text instead.`
+            : "We fetch the page and extract its main article as formatted text. Review the result before publishing."
+        }
+        footer={
+          detected ? (
+            <>
+              <Button variant="outline" onClick={reset} disabled={busy}>
+                Cancel
+              </Button>
+              {detected.html && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    onImport(detected.html);
+                    reset();
+                  }}
+                >
+                  Import as text
+                </Button>
+              )}
+              <Button
+                onClick={() => {
+                  onImportMedia(detected.type as ContentType, detected.url);
+                  reset();
+                }}
+              >
+                Create {MEDIA_TYPE_LABELS[detected.type] ?? "media"} item
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button variant="outline" onClick={reset} disabled={busy}>
+                Cancel
+              </Button>
+              <Button onClick={submit} loading={busy} disabled={!url.trim()}>
+                Import
+              </Button>
+            </>
+          )
+        }
+      >
+        {detected ? (
+          <p className="text-muted-foreground truncate text-sm">{detected.url}</p>
+        ) : (
+          <>
+            <Input
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://example.com/article"
+              inputMode="url"
+              autoFocus
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void submit();
+              }}
+            />
+            {error && <p className="text-danger mt-2 text-sm">{error}</p>}
+          </>
+        )}
+      </Dialog>
+    </>
   );
 }
 
@@ -699,6 +942,7 @@ function MaterialRow({ item, courseId }: { item: ManageContentItem; courseId: st
     chapters: item.chapters ?? [],
     attachmentIds: item.attachmentIds ?? [],
     fileId: item.fileId ?? undefined,
+    thumbnailFileId: item.thumbnailFileId ?? undefined,
     fileName: item.fileName,
     fileSizeBytes: item.fileSizeBytes,
     fileMimeType: item.fileMimeType,
@@ -733,6 +977,7 @@ function MaterialRow({ item, courseId }: { item: ManageContentItem; courseId: st
   }, [autosaveSnapshot, editOpen]);
   const [files, setFiles] = useState<UploadedFile[]>([]);
   const [attachmentFiles, setAttachmentFiles] = useState<UploadedFile[]>([]);
+  const [thumbBusy, setThumbBusy] = useState(false);
 
   return (
     <>
@@ -793,11 +1038,10 @@ function MaterialRow({ item, courseId }: { item: ManageContentItem; courseId: st
             </Button>
             <Button
               loading={update.isPending}
-              onClick={() =>
-                (() => {
+              onClick={async () => {
                   const externalUrl =
                     form.contentType === "VIDEO"
-                      ? normalizeVideoUrl(form.externalUrl)
+                      ? normalizeVideoSourceUrl(form.externalUrl)
                       : form.externalUrl.trim();
                   if (form.contentType === "TEXT" && !form.body.trim()) {
                     setFormError("Enter the lesson text.");
@@ -843,6 +1087,14 @@ function MaterialRow({ item, courseId }: { item: ManageContentItem; courseId: st
                   ) {
                     return;
                   }
+                  const uploadedEntry = files.find(
+                    (file) => file.status === "done"
+                  );
+                  const thumbnailFileId = await ensureThumbnailFileId(
+                    form.contentType,
+                    uploadedEntry,
+                    form.thumbnailFileId
+                  );
                   update.mutate(
                     {
                       contentId: item.id,
@@ -851,6 +1103,7 @@ function MaterialRow({ item, courseId }: { item: ManageContentItem; courseId: st
                         title: form.title.trim(),
                         externalUrl: externalUrl ?? "",
                         fileId: uploadedFileId ?? form.fileId,
+                        thumbnailFileId,
                         attachmentIds: [
                           ...form.attachmentIds,
                           ...attachmentFiles
@@ -861,8 +1114,7 @@ function MaterialRow({ item, courseId }: { item: ManageContentItem; courseId: st
                     },
                     { onSuccess: () => setEditOpen(false) }
                   );
-                })()
-              }
+              }}
             >
               Save changes
             </Button>
@@ -908,11 +1160,24 @@ function MaterialRow({ item, courseId }: { item: ManageContentItem; courseId: st
             <p className="text-success text-xs">Draft saved automatically.</p>
           )}
           {["TEXT", "DOCUMENT", "PDF"].includes(form.contentType) && (
-            <RichTextEditor
-              value={form.body}
-              onChange={(body) => setForm({ ...form, body })}
-              placeholder="Lesson content"
-            />
+            <>
+              <RichTextEditor
+                value={form.body}
+                onChange={(body) => setForm({ ...form, body })}
+                placeholder="Lesson content"
+              />
+              <ImportUrlButton
+                onImport={(html) =>
+                  setForm({
+                    ...form,
+                    body: form.body ? `${form.body}<p><br></p>${html}` : html,
+                  })
+                }
+                onImportMedia={(contentType, url) =>
+                  setForm({ ...form, contentType, externalUrl: url })
+                }
+              />
+            </>
           )}
           {(form.contentType === "VIDEO" || form.contentType === "AUDIO") && (
             <>
@@ -949,6 +1214,56 @@ function MaterialRow({ item, courseId }: { item: ManageContentItem; courseId: st
               maxFiles={1}
               prefix="materials"
             />
+            {form.contentType === "VIDEO" && (form.fileId || item.fileId) && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                loading={thumbBusy}
+                onClick={async () => {
+                  const fileId = form.fileId ?? item.fileId;
+                  if (!fileId || thumbBusy) return;
+                  setThumbBusy(true);
+                  setFormError("");
+                  try {
+                    const { data } = await getDownloadUrl(fileId);
+                    const blob = await fetch(data.downloadUrl).then((r) => {
+                      if (!r.ok) throw new Error("Download failed");
+                      return r.blob();
+                    });
+                    const mediaFile = new window.File(
+                      [blob],
+                      form.fileName ?? item.fileName ?? "media",
+                      { type: blob.type || "application/octet-stream" }
+                    );
+                    const thumbBlob = await generateMediaThumbnail(mediaFile);
+                    if (!thumbBlob) {
+                      setFormError(
+                        "Could not generate a thumbnail for this file."
+                      );
+                      return;
+                    }
+                    const thumb = new window.File([thumbBlob], "thumbnail.png", {
+                      type: "image/png",
+                    });
+                    const thumbnailFileId = await uploadFile(
+                      thumb,
+                      undefined,
+                      "thumbnails"
+                    );
+                    setForm({ ...form, thumbnailFileId });
+                  } catch {
+                    setFormError("Thumbnail generation failed. Try again.");
+                  } finally {
+                    setThumbBusy(false);
+                  }
+                }}
+              >
+                {form.thumbnailFileId
+                  ? "Regenerate thumbnail"
+                  : "Generate thumbnail"}
+              </Button>
+            )}
             </>
           )}
           {form.contentType === "PDF" && (
@@ -1023,12 +1338,15 @@ function MaterialRow({ item, courseId }: { item: ManageContentItem; courseId: st
             />
           )}
           {["VIDEO", "AUDIO", "PDF", "LINK", "EMBED"].includes(form.contentType) && (
-            <Input
-              value={form.externalUrl}
-              onChange={(e) => setForm({ ...form, externalUrl: e.target.value })}
-              placeholder="https://..."
-              type="url"
-            />
+            <>
+              <Input
+                value={form.externalUrl}
+                onChange={(e) => setForm({ ...form, externalUrl: e.target.value })}
+                placeholder="https://..."
+                type="url"
+              />
+              <ExternalUrlHint contentType={form.contentType} />
+            </>
           )}
           <label className="flex items-center gap-2 text-sm">
             <input

@@ -11,6 +11,7 @@ interface AuthGateProps {
   requiredRoles?: readonly string[];
   requiredPermission?: string;
   requireStaffProfile?: boolean;
+  requireStaff?: boolean;
 }
 
 export function AuthGate({
@@ -18,9 +19,10 @@ export function AuthGate({
   requiredRoles,
   requiredPermission,
   requireStaffProfile = false,
+  requireStaff = false,
 }: AuthGateProps) {
   const router = useRouter();
-  const { user, status, isAuthenticated, loadSession } = useAuth();
+  const { user, status, isAuthenticated, loadSession, hasPermission } = useAuth();
 
   useEffect(() => {
     if (status === "unknown") loadSession();
@@ -35,20 +37,18 @@ export function AuthGate({
     (user &&
       (requiredRoles.some((r) => user.roles.some((role) => role === r)) ||
         (requiredRoles.some((r) => (LECTURER_ROLES as readonly string[]).includes(r)) &&
-          (user.isStaff ||
-            user.roles.some((role) =>
-              (ADMIN_ROLES as readonly string[]).includes(role)
-            )))));
+          user.roles.some((role) =>
+            (ADMIN_ROLES as readonly string[]).includes(role)
+          ))));
   const hasRequiredPermission =
-    !requiredPermission ||
-    Boolean(
-      user &&
-        (user.isSuperuser ||
-          (user.permissions ?? []).includes(requiredPermission))
-    );
+    !requiredPermission || hasPermission(requiredPermission);
   const hasStaffProfile = Boolean(user?.staffProfile);
+  const hasStaffAccess = !requireStaff || Boolean(user?.isStaff || user?.staffProfile);
   const hasAccess =
-    hasRequiredRole && hasRequiredPermission && (!requireStaffProfile || hasStaffProfile);
+    hasRequiredRole &&
+    hasRequiredPermission &&
+    (!requireStaffProfile || hasStaffProfile) &&
+    hasStaffAccess;
 
   useEffect(() => {
     if (isAuthenticated && user && !hasAccess) {
@@ -58,7 +58,8 @@ export function AuthGate({
           user.roles,
           Boolean(user.staffProfile),
           Boolean(user.studentProfile),
-          Boolean(user.isStaff)
+          Boolean(user.isStaff),
+          user.permissions ?? []
         )
       );
     }

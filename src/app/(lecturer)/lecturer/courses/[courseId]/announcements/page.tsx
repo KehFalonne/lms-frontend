@@ -16,7 +16,6 @@ import {
   usePublishAnnouncement,
   useAnnouncementReaders,
 } from "@/features/announcements/hooks/useAnnouncements";
-import { LECTURER_ROLES } from "@/lib/constants/routes";
 import { relativeTime } from "@/lib/utils/format";
 import type { Announcement } from "@/features/announcements/types/announcement.types";
 
@@ -26,7 +25,7 @@ export default function LecturerAnnouncementsPage({
   params: Promise<{ courseId: string }>;
 }) {
   return (
-    <AuthGate requiredRoles={LECTURER_ROLES}>
+    <AuthGate requiredPermission="announcements.manage">
       <AnnouncementsContent params={params} />
     </AuthGate>
   );

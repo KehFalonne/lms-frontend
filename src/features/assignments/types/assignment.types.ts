@@ -52,6 +52,7 @@ export interface AssignmentDetail {
   latePenaltyValue: string;
   submissionType: SubmissionType;
   maxAttempts: number;
+  peerReviewEnabled: boolean;
   status: AssignmentStatus;
   publishedAt: string | null;
   createdAt: string;

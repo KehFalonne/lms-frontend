@@ -3,7 +3,6 @@ import { use } from "react";
 
 import { AuthGate } from "@/components/layout/auth-gate";
 import { AssessmentBuilder } from "@/features/assessments/components/assessment-builder";
-import { ADMIN_ROLES } from "@/lib/constants/routes";
 
 export default function AdminAssessmentDetailPage({
   params,
@@ -12,7 +11,7 @@ export default function AdminAssessmentDetailPage({
 }) {
   const { courseId, assessmentId } = use(params);
   return (
-    <AuthGate requiredRoles={ADMIN_ROLES}>
+    <AuthGate requiredPermission="assessments.view">
       <AssessmentBuilder
         courseId={courseId}
         assessmentId={assessmentId}

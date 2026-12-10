@@ -17,7 +17,10 @@ import {
   listAssessmentAttempts,
   type AssessmentAttemptRow,
 } from "@/features/assessments/api/assessments.api";
-import { LECTURER_ROLES } from "@/lib/constants/routes";
+import { useAssessment } from "@/features/assessments/hooks/useAssessments";
+import { isCaConfiguredAssessment } from "@/features/assessments/types/assessment.types";
+import { useAuth } from "@/features/auth/hooks/useAuth";
+import { ADMIN_ROLES, LECTURER_ROLES } from "@/lib/constants/routes";
 import { formatDateTime } from "@/lib/utils/format";
 
 export default function LecturerAssessmentAttemptsPage({
@@ -26,7 +29,7 @@ export default function LecturerAssessmentAttemptsPage({
   params: Promise<{ courseId: string; assessmentId: string }>;
 }) {
   return (
-    <AuthGate requiredRoles={LECTURER_ROLES}>
+    <AuthGate requiredPermission="assessments.view">
       <AttemptsContent params={params} />
     </AuthGate>
   );
@@ -47,6 +50,27 @@ function AttemptsContent({
   const [selected, setSelected] = useState<AssessmentAttemptRow | null>(null);
   const attempts = data?.data ?? [];
 
+  const { user } = useAuth();
+  const assessmentQ = useAssessment(assessmentId);
+  const assessment = assessmentQ.data?.data;
+
+  // CA monitoring is invigilator/admin territory — lecturers never see it.
+  const isAdmin =
+    Boolean(user?.isSuperuser) ||
+    (user?.roles ?? []).some((r) =>
+      (ADMIN_ROLES as readonly string[]).includes(r)
+    );
+  const isLecturerOnly =
+    !isAdmin &&
+    (user?.roles ?? []).some((r) =>
+      (LECTURER_ROLES as readonly string[]).includes(r)
+    );
+  const isAssignedInvigilator =
+    Boolean(user?.staffProfile) && assessment?.invigilatorId === user?.id;
+  const showMonitorCA =
+    Boolean(assessment && isCaConfiguredAssessment(assessment)) &&
+    (isAdmin || (!isLecturerOnly && isAssignedInvigilator));
+
   return (
     <div>
       <Link
@@ -58,9 +82,11 @@ function AttemptsContent({
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <PageHeader title="Attempts" description={`${attempts.length} total`} />
-        <Link href={`/lecturer/courses/${courseId}/assessments/${assessmentId}/monitor`}>
-          <Button size="sm">Monitor CA</Button>
-        </Link>
+        {showMonitorCA && (
+          <Link href={`/lecturer/courses/${courseId}/assessments/${assessmentId}/monitor`}>
+            <Button size="sm">Monitor CA</Button>
+          </Link>
+        )}
       </div>
 
       {isLoading && (
@@ -113,7 +139,7 @@ function AttemptsContent({
                   {a.status.replace("_", " ")}
                 </Badge>
                 {a.status === "AUTO_GRADED" || a.status === "GRADED" ? (
-                  <Badge>{Number(a.percentage).toFixed(0)}%</Badge>
+                  <Badge>{Number(a.percentage || 0).toFixed(0)}%</Badge>
                 ) : null}
                 {a.proctoringEventCount != null && a.proctoringEventCount > 0 && (
                   <Button

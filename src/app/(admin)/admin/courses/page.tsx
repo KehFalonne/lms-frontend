@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { ResourceTable } from "@/features/admin/components/resource-table";
 import { get } from "@/lib/api/client";
 import type { ApiResponse } from "@/types/api.types";
-import { ADMIN_ROLES } from "@/lib/constants/routes";
 
 interface Department {
   id: string;
@@ -33,7 +32,7 @@ export default function CoursesPage() {
     data?.data.map((d) => ({ value: d.id, label: `${d.code} — ${d.name}` })) ?? [];
 
   return (
-    <AuthGate requiredRoles={ADMIN_ROLES}>
+    <AuthGate requiredPermission="courses.view">
       <div className="border-primary/20 bg-primary/5 mb-4 flex flex-col gap-3 rounded-xl border p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-primary font-semibold">
@@ -57,6 +56,9 @@ export default function CoursesPage() {
         description="Course catalogue."
         endpoint="/courses/"
         queryKey="admin-courses"
+        createPermission="courses.create"
+        updatePermission="courses.update"
+        deletePermission="courses.delete"
         emptyIcon={BookOpen}
         columns={[
           { key: "code", header: "Code", render: (r) => <strong>{r.code}</strong> },

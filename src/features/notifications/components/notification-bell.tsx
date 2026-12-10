@@ -81,7 +81,7 @@ export function NotificationBell() {
         <aside
           role="dialog"
           aria-label="Notifications"
-          className="animate-notification-drop ring-primary/10 absolute top-full right-0 z-50 mt-2 flex max-h-[min(38rem,calc(100dvh-5rem))] w-[min(22rem,calc(100vw-2rem))] origin-top-right flex-col overflow-hidden rounded-2xl border border-white/60 bg-white/90 shadow-[0_24px_80px_-24px_hsl(222_47%_8%/0.55)] ring-1 backdrop-blur-xl dark:border-white/10 dark:bg-slate-800/90 dark:ring-white/5 max-sm:fixed max-sm:inset-x-2 max-sm:top-16 max-sm:bottom-2 max-sm:mt-0 max-sm:h-auto max-sm:max-h-none max-sm:w-auto max-sm:origin-top"
+          className="animate-notification-drop ring-primary/10 absolute top-full right-0 z-50 mt-2 flex max-h-[min(38rem,calc(100dvh-5rem))] w-[min(22rem,calc(100vw-2rem))] origin-top-right flex-col overflow-hidden rounded-2xl border border-white/60 bg-white/90 shadow-[0_24px_80px_-24px_hsl(222_47%_8%/0.55)] ring-1 backdrop-blur-xl max-sm:fixed max-sm:inset-x-2 max-sm:top-16 max-sm:bottom-2 max-sm:mt-0 max-sm:h-auto max-sm:max-h-none max-sm:w-auto max-sm:origin-top dark:border-white/10 dark:bg-slate-800/90 dark:ring-white/5"
         >
           <div className="border-border/60 flex items-center justify-between gap-2 border-b px-4 py-3">
             <div className="flex min-w-0 items-center gap-2.5">
@@ -122,7 +122,7 @@ export function NotificationBell() {
             </div>
           </div>
 
-          <div className="border-border/60 flex gap-1.5 overflow-x-auto border-b px-3 py-2.5">
+          <div className="border-border/60 flex scrollbar-none flex-nowrap items-center gap-1.5 overflow-x-auto border-b px-3 py-2.5">
             {(
               [
                 ["ALL", "All"],
@@ -137,7 +137,7 @@ export function NotificationBell() {
                 onClick={() => setFilter(value)}
                 aria-pressed={filter === value}
                 className={cn(
-                  "rounded-full border px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors",
+                  "shrink-0 rounded-full border px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors",
                   filter === value
                     ? "bg-primary text-primary-foreground ring-primary/20 border-transparent ring-1"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground border-transparent"

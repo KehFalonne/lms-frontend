@@ -54,6 +54,7 @@ export interface CreateAssignmentPayload {
   latePenaltyValue?: string;
   submissionType: "FILE_UPLOAD" | "TEXT_ENTRY" | "FILE_AND_TEXT" | "EXTERNAL_TOOL";
   maxAttempts?: number;
+  peerReviewEnabled?: boolean;
 }
 
 export async function createAssignment(
@@ -120,4 +121,46 @@ export async function gradeSubmission(
     endpoints.assignments.grade(submissionId),
     payload
   );
+}
+
+export interface PeerReviewTask {
+  id: string;
+  submissionId: string;
+  textContent: string;
+  files: { fileId: string; originalName: string; sizeBytes: number }[];
+  feedback: string;
+  submittedAt: string | null;
+}
+
+export interface LecturerPeerReview {
+  id: string;
+  submissionId: string;
+  submissionStudent: string;
+  reviewerId: string;
+  reviewerName: string;
+  feedback: string;
+  submittedAt: string | null;
+}
+
+export interface AssignmentPeerReviews {
+  enabled: boolean;
+  isLecturer: boolean;
+  isOpen: boolean;
+  isClosed: boolean;
+  opensAt: string;
+  dueAt: string;
+  reviews: PeerReviewTask[] | LecturerPeerReview[];
+  receivedFeedback: { feedback: string; submittedAt: string }[];
+}
+
+export function getAssignmentPeerReviews(assignmentId: string) {
+  return get<ApiResponse<AssignmentPeerReviews>>(
+    `/assignments/${assignmentId}/peer-reviews/`
+  );
+}
+
+export function submitPeerReview(reviewId: string, feedback: string) {
+  return post<ApiResponse<PeerReviewTask>>(`/peer-reviews/${reviewId}/submit/`, {
+    feedback,
+  });
 }

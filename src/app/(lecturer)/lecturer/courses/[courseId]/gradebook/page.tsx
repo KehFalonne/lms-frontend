@@ -11,7 +11,6 @@ import { CategoryWeightsDialog } from "@/features/grading/components/category-we
 import { GradebookGrid } from "@/features/grading/components/gradebook-grid";
 import { usePublishAllGrades } from "@/features/grading/hooks/useGrades";
 import { useCourse } from "@/features/courses/hooks/useCourses";
-import { LECTURER_ROLES } from "@/lib/constants/routes";
 
 export default function GradebookPage({
   params,
@@ -19,7 +18,7 @@ export default function GradebookPage({
   params: Promise<{ courseId: string }>;
 }) {
   return (
-    <AuthGate requiredRoles={LECTURER_ROLES}>
+    <AuthGate requiredPermission="grades.manage">
       <Content params={params} />
     </AuthGate>
   );

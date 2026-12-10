@@ -24,6 +24,7 @@ const schema = z.object({
   submissionType: z.enum(["FILE_UPLOAD", "TEXT_ENTRY", "FILE_AND_TEXT", "EXTERNAL_TOOL"]),
   maxAttempts: z.number().min(1).max(10),
   allowLateSubmission: z.boolean(),
+  peerReviewEnabled: z.boolean(),
 });
 
 type FormInput = z.input<typeof schema>;
@@ -61,6 +62,7 @@ export function AssignmentFormDialog({
       submissionType: "FILE_UPLOAD",
       maxAttempts: 1,
       allowLateSubmission: true,
+      peerReviewEnabled: false,
     },
   });
 
@@ -75,6 +77,7 @@ export function AssignmentFormDialog({
       submissionType: assignment.submissionType,
       maxAttempts: assignment.maxAttempts,
       allowLateSubmission: assignment.allowLateSubmission,
+      peerReviewEnabled: assignment.peerReviewEnabled,
     });
     setQuestionFiles([]);
     setOpen(true);
@@ -168,7 +171,8 @@ export function AssignmentFormDialog({
 
           <div className="border-border/60 rounded-xl border p-3">
             <label className="mb-1.5 block text-sm font-medium">
-              Question file <span className="text-muted-foreground font-normal">(optional)</span>
+              Question file{" "}
+              <span className="text-muted-foreground font-normal">(optional)</span>
             </label>
             <p className="text-muted-foreground mb-2 text-xs">
               Attach a PDF, Word, or image file containing the questions. Students can
@@ -181,7 +185,10 @@ export function AssignmentFormDialog({
                     key={att.id}
                     className="bg-muted/40 flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs"
                   >
-                    <Paperclip className="text-primary h-3.5 w-3.5 shrink-0" aria-hidden />
+                    <Paperclip
+                      className="text-primary h-3.5 w-3.5 shrink-0"
+                      aria-hidden
+                    />
                     <span className="min-w-0 flex-1 truncate">{att.originalName}</span>
                     <span className="text-muted-foreground shrink-0">
                       {formatBytes(att.sizeBytes)}
@@ -265,6 +272,21 @@ export function AssignmentFormDialog({
             />
             Allow late submissions
           </label>
+
+          <div className="border-border/60 rounded-xl border p-3">
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                {...register("peerReviewEnabled")}
+                className="h-4 w-4"
+              />
+              Enable anonymous peer feedback
+            </label>
+            <p className="text-muted-foreground mt-1 pl-6 text-xs leading-5">
+              After the deadline, on-time submitters review up to two classmates. Feedback
+              is formative only and is due one week later.
+            </p>
+          </div>
         </div>
       </Dialog>
     </>

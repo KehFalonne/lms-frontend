@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -13,7 +13,12 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils/cn";
 import { formatBytes } from "@/lib/utils/format";
-import { uploadFile, validateFile } from "@/features/files/api/files.api";
+import {
+  getMaxUploadSizeMB,
+  subscribeFileSizeLimit,
+  uploadFile,
+  validateFile,
+} from "@/features/files/api/files.api";
 
 export interface UploadedFile {
   localId: string;
@@ -47,6 +52,11 @@ export function FileUploader({
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const filesRef = useRef<UploadedFile[]>(files);
+  const maxSizeMB = useSyncExternalStore(
+    subscribeFileSizeLimit,
+    getMaxUploadSizeMB,
+    () => 50
+  );
 
   useEffect(() => {
     filesRef.current = files;
@@ -222,7 +232,7 @@ export function FileUploader({
         <UploadCloud className="text-muted-foreground mb-3 h-8 w-8" />
         <p className="text-sm font-medium">Drag files here</p>
         <p className="text-muted-foreground mt-1 text-xs">
-          Up to {maxFiles} files · 50 MB each
+          Up to {maxFiles} files · {maxSizeMB} MB each
         </p>
         <span className="border-border bg-background mt-3 inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium">
           Browse files

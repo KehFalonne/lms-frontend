@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import {
   Activity,
   ArrowRight,
@@ -31,17 +32,24 @@ import { GlassCard, PanelHeader, TONE_CHIP } from "@/components/ui/glass-card";
 import { QuickLink } from "@/components/ui/quick-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatCard } from "@/components/ui/stat-card";
+import { Button } from "@/components/ui/button";
 import { getAdminStats } from "@/features/admin/api/admin.api";
 import { useAuditLogs } from "@/features/admin/hooks/useAuditLogs";
+import {
+  getAuditActionTone,
+  groupAuditActivity,
+} from "@/features/admin/utils/audit-activity";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { OfferingInstructorsDialog } from "@/features/courses/components/offering-instructors-dialog";
 import { useCourseOfferings } from "@/features/courses/hooks/useOfferings";
-import { ADMIN_ROLES, primaryRoleLabel } from "@/lib/constants/routes";
+import type { FullCourseOffering } from "@/features/courses/types/course.types";
+import { primaryRoleLabel } from "@/lib/constants/routes";
 import { cn } from "@/lib/utils/cn";
 import { relativeTime } from "@/lib/utils/format";
 
 export default function AdminDashboardPage() {
   return (
-    <AuthGate requiredRoles={ADMIN_ROLES}>
+    <AuthGate requiredPermission="analytics.view">
       <AdminDashboardContent />
     </AuthGate>
   );
@@ -55,7 +63,10 @@ const COURSE_TILES = [
 ];
 
 function AdminDashboardContent() {
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
+  const [staffingOffering, setStaffingOffering] = useState<FullCourseOffering | null>(
+    null
+  );
   const role = primaryRoleLabel(user?.roles);
 
   // Queries
@@ -68,8 +79,8 @@ function AdminDashboardContent() {
   const offeringsQ = useCourseOfferings();
 
   const stats = statsQ.data?.data;
-  const recentLogs = (auditQ.data?.data ?? []).slice(0, 6);
-  const offerings = (offeringsQ.data?.data ?? []).slice(0, 10);
+  const recentLogs = groupAuditActivity((auditQ.data?.data ?? []).slice(0, 6));
+  const offerings = (offeringsQ.data?.data ?? []).slice(0, 5);
 
   const hour = new Date().getHours();
   const greeting =
@@ -174,14 +185,13 @@ function AdminDashboardContent() {
 
               {!auditQ.isLoading && recentLogs.length > 0 && (
                 <ul className="space-y-2">
-                  {recentLogs.map((log) => {
-                    const actionTone =
-                      log.action.includes("CREATE") || log.action.includes("ASSIGN")
-                        ? "bg-success/10 text-success ring-success/20"
-                        : log.action.includes("DELETE") || log.action.includes("REVOKE")
-                          ? "bg-danger/10 text-danger ring-danger/20"
-                          : "bg-info/10 text-info ring-info/20";
-
+                  {recentLogs.map(({ log, count }) => {
+                    const toneClasses = {
+                      danger: "bg-danger/10 text-danger ring-danger/20",
+                      warning: "bg-warning/10 text-warning ring-warning/20",
+                      success: "bg-success/10 text-success ring-success/20",
+                      info: "bg-info/10 text-info ring-info/20",
+                    }[getAuditActionTone(log.action)];
                     const actorName = log.actor
                       ? `${log.actor.firstName} ${log.actor.lastName}`.trim()
                       : "System Event";
@@ -195,7 +205,7 @@ function AdminDashboardContent() {
                           <span
                             className={cn(
                               "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold ring-1",
-                              actionTone
+                              toneClasses
                             )}
                           >
                             <Shield className="h-4 w-4" />
@@ -206,9 +216,19 @@ function AdminDashboardContent() {
                                 {actorName}
                               </span>
                               <span className="text-muted-foreground text-[10px]">·</span>
-                              <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase">
+                              <span
+                                className={cn(
+                                  "rounded px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase ring-1 ring-inset",
+                                  toneClasses
+                                )}
+                              >
                                 {log.action}
                               </span>
+                              {count > 1 && (
+                                <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[10px] font-medium">
+                                  {count} similar events
+                                </span>
+                              )}
                             </div>
                             <p className="text-muted-foreground mt-0.5 truncate text-[11px]">
                               Entity:{" "}
@@ -299,10 +319,41 @@ function AdminDashboardContent() {
                             {o.course.code} · {o.semester.name} · {o.enrolledCount}/
                             {o.capacity} enrolled
                           </p>
+                          <div className="mt-1 flex items-center gap-2">
+                            <span
+                              className={cn(
+                                "rounded px-1.5 py-0.5 text-[10px] font-semibold",
+                                o.instructorCount > 0
+                                  ? "bg-success/10 text-success"
+                                  : "bg-warning/10 text-warning"
+                              )}
+                            >
+                              {o.instructorCount > 0 ? "Staffed" : "Unstaffed"}
+                            </span>
+                            <span className="text-muted-foreground text-[10px]">
+                              {o.instructorCount > 0
+                                ? `${o.instructorCount} ${
+                                    o.instructorCount === 1 ? "instructor" : "instructors"
+                                  } assigned`
+                                : "Needs an instructor"}
+                            </span>
+                          </div>
                         </div>
                       </div>
 
                       <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
+                        {hasPermission("courses.update") && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 gap-1.5 px-2.5 text-[11px]"
+                            aria-label={`Manage staff for ${o.course.code} ${o.section}`}
+                            onClick={() => setStaffingOffering(o)}
+                          >
+                            <UserCog className="h-3.5 w-3.5" aria-hidden />
+                            Manage staff
+                          </Button>
+                        )}
                         <Link
                           href={`/admin/course-offerings/${o.id}/students`}
                           className="text-primary hover:bg-primary/10 border-primary/20 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors"
@@ -416,6 +467,12 @@ function AdminDashboardContent() {
       <p className="text-muted-foreground/80 text-center text-[10px] tracking-[0.2em] uppercase">
         {role} · GU-LMS Institutional Admin
       </p>
+
+      <OfferingInstructorsDialog
+        open={Boolean(staffingOffering)}
+        onClose={() => setStaffingOffering(null)}
+        offering={staffingOffering}
+      />
     </div>
   );
 }

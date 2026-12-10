@@ -16,7 +16,6 @@ import {
   useAssignment,
   useSubmissions,
 } from "@/features/assignments/hooks/useAssignments";
-import { LECTURER_ROLES } from "@/lib/constants/routes";
 import { formatDateTime } from "@/lib/utils/format";
 import type { SubmissionListItem } from "@/features/assignments/api/assignments.api";
 
@@ -26,7 +25,7 @@ export default function SubmissionsPage({
   params: Promise<{ assignmentId: string }>;
 }) {
   return (
-    <AuthGate requiredRoles={LECTURER_ROLES}>
+    <AuthGate requiredPermission="assignments.grade">
       <SubmissionsContent params={params} />
     </AuthGate>
   );
