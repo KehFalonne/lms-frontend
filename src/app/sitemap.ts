@@ -1,15 +1,6 @@
 import type { MetadataRoute } from "next";
-import { getSiteUrl } from "@/lib/seo";
 
+// The public website owns the university's crawlable marketing sitemap.
 export default function sitemap(): MetadataRoute.Sitemap {
-  const siteUrl = getSiteUrl();
-  if (!siteUrl) return [];
-
-  return [
-    {
-      url: siteUrl.toString(),
-      changeFrequency: "monthly",
-      priority: 1,
-    },
-  ];
+  return [];
 }

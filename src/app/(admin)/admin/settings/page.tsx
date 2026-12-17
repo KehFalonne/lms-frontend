@@ -2,10 +2,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
+  Globe2,
   ImageUp,
   Landmark,
   Loader2,
   Lock,
+  Plus,
   RotateCcw,
   Settings2,
   Trash2,
@@ -20,6 +22,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import {
   usePlatformSettings,
   useUpdatePlatformSettings,
@@ -29,12 +32,15 @@ import { cn } from "@/lib/utils/cn";
 import { uploadFile } from "@/features/files/api/files.api";
 import { useInstitutionProfile } from "@/features/settings/hooks/useSettings";
 import { BrandMark } from "@/components/layout/brand-mark";
+import { AdmissionsOpeningDateEditor } from "@/features/settings/components/admissions-opening-date-editor";
+import { toast } from "sonner";
 
-type Tab = "features" | "institution" | "security";
+type Tab = "features" | "institution" | "website" | "security";
 
 const TABS: { id: Tab; label: string; icon: typeof Zap; category?: string }[] = [
   { id: "features", label: "Feature flags", icon: Zap, category: "FEATURE" },
   { id: "institution", label: "Institution", icon: Landmark, category: "INSTITUTION" },
+  { id: "website", label: "Website", icon: Globe2, category: "WEBSITE" },
   { id: "security", label: "Security & policies", icon: Lock, category: "SECURITY" },
 ];
 
@@ -59,11 +65,13 @@ function SettingsContent() {
     const map: Record<Tab, PlatformSetting[]> = {
       features: [],
       institution: [],
+      website: [],
       security: [],
     };
     for (const s of settings) {
       if (s.category === "FEATURE") map.features.push(s);
       else if (s.category === "INSTITUTION") map.institution.push(s);
+      else if (s.category === "WEBSITE") map.website.push(s);
       else map.security.push(s);
     }
     return map;
@@ -83,7 +91,19 @@ function SettingsContent() {
       key,
       value: drafts[key],
     }));
-    await update.mutateAsync(updates);
+    const response = await update.mutateAsync(updates);
+    const updatedKeys = response.data?.updated ?? [];
+    const rejectedKeys = updates
+      .map(({ key }) => key)
+      .filter((key) => !updatedKeys.includes(key));
+    if (!response.success || rejectedKeys.length > 0) {
+      toast.error(
+        rejectedKeys.length
+          ? `The server did not save: ${rejectedKeys.join(", ")}. Your changes are still available.`
+          : "The server did not confirm the changes. Your edits are still available."
+      );
+      return;
+    }
     setDrafts({});
     setSavedFlash(true);
     setTimeout(() => setSavedFlash(false), 2000);
@@ -146,6 +166,7 @@ function SettingsContent() {
                 setting={s}
                 value={valueOf(s)}
                 onChange={(v) => setValue(s, v)}
+                dirty={Boolean(drafts[s.key])}
               />
             ))}
           </div>
@@ -153,9 +174,11 @@ function SettingsContent() {
           {/* ─── Save bar ────────────────────────────────────────── */}
           {dirtyKeys.length > 0 && (
             <div className="border-primary/20 bg-primary/5 sticky bottom-4 flex items-center justify-between gap-3 rounded-2xl border p-3 shadow-lg backdrop-blur">
-              <p className="text-sm font-medium">
-                {dirtyKeys.length} unsaved change{dirtyKeys.length > 1 ? "s" : ""}
-              </p>
+              <div>
+                <p className="text-sm font-medium">
+                  {dirtyKeys.length} unsaved change{dirtyKeys.length > 1 ? "s" : ""}
+                </p>
+              </div>
               <div className="flex gap-2">
                 <Button
                   type="button"
@@ -193,13 +216,22 @@ function SettingRow({
   setting,
   value,
   onChange,
+  dirty = false,
 }: {
   setting: PlatformSetting;
   value: Record<string, unknown>;
   onChange: (v: Record<string, unknown>) => void;
+  dirty?: boolean;
 }) {
   const entries = Object.entries(value);
   const isLogoSetting = setting.key === "institution.logo";
+  const isAdmissionsSetting = setting.key === "website.admissions";
+
+  if (setting.key === "website.admissions") {
+    return (
+      <AdmissionsOpeningDateEditor value={value} onChange={onChange} dirty={dirty} />
+    );
+  }
 
   return (
     <div className="border-border/60 rounded-2xl border bg-white/85 p-4 backdrop-blur dark:bg-slate-800/75">
@@ -220,7 +252,9 @@ function SettingRow({
           )}
         </div>
 
-        {isLogoSetting ? (
+        {isAdmissionsSetting ? (
+          <AdmissionsContentControl value={value} onChange={onChange} />
+        ) : isLogoSetting ? (
           <InstitutionLogoControl value={value} onChange={onChange} />
         ) : (
           <div className="flex flex-wrap items-center gap-3 lg:justify-end lg:pr-10">
@@ -247,6 +281,31 @@ function SettingRow({
                   />
                 );
               }
+              if (v !== null && typeof v === "object") {
+                return (
+                  <JsonSettingField
+                    key={k}
+                    fieldKey={k}
+                    value={v}
+                    onChange={(next) => onChange({ ...value, [k]: next })}
+                  />
+                );
+              }
+              if (
+                typeof v === "string" &&
+                (v.length > 60 || /description|text|empty/i.test(k))
+              ) {
+                return (
+                  <Textarea
+                    key={k}
+                    value={String(v ?? "")}
+                    onChange={(e) => onChange({ ...value, [k]: e.target.value })}
+                    className="min-h-20 w-full text-sm lg:w-[420px]"
+                    placeholder={k}
+                    aria-label={setting.label}
+                  />
+                );
+              }
               return (
                 <Input
                   key={k}
@@ -259,6 +318,339 @@ function SettingRow({
                 />
               );
             })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function JsonSettingField({
+  fieldKey,
+  value,
+  onChange,
+}: {
+  fieldKey: string;
+  value: unknown;
+  onChange: (value: unknown) => void;
+}) {
+  const lastValue = useRef(value);
+  const [text, setText] = useState(() => JSON.stringify(value, null, 2));
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (value !== lastValue.current) {
+      lastValue.current = value;
+      setText(JSON.stringify(value, null, 2));
+      setError(null);
+    }
+  }, [value]);
+
+  return (
+    <div className="w-full min-w-[280px] lg:w-[420px]">
+      <Textarea
+        value={text}
+        onChange={(event) => {
+          const next = event.target.value;
+          setText(next);
+          try {
+            const parsed: unknown = JSON.parse(next);
+            if (parsed === null || typeof parsed !== "object") {
+              throw new Error("Expected an object or array.");
+            }
+            lastValue.current = parsed;
+            setError(null);
+            onChange(parsed);
+          } catch {
+            setError("Enter valid JSON (object or array).");
+          }
+        }}
+        className="min-h-28 font-mono text-xs"
+        aria-label={fieldKey}
+        spellCheck={false}
+      />
+      {error && (
+        <p className="text-danger mt-1 text-xs" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+type AdmissionDateDraft = {
+  icon: string;
+  label: string;
+  value: string;
+};
+
+type AdmissionStepDraft = {
+  title: string;
+  description: string;
+};
+
+function readDraftDates(value: Record<string, unknown>): AdmissionDateDraft[] {
+  if (!Array.isArray(value.dates)) return [];
+  return value.dates
+    .filter(
+      (item): item is Record<string, unknown> => Boolean(item) && typeof item === "object"
+    )
+    .map((item) => ({
+      icon: typeof item.icon === "string" ? item.icon : "calendar",
+      label: typeof item.label === "string" ? item.label : "",
+      value: typeof item.value === "string" ? item.value : "",
+    }));
+}
+
+function readDraftSteps(value: Record<string, unknown>): AdmissionStepDraft[] {
+  if (!Array.isArray(value.steps)) return [];
+  return value.steps
+    .filter(
+      (item): item is Record<string, unknown> => Boolean(item) && typeof item === "object"
+    )
+    .map((item) => ({
+      title: typeof item.title === "string" ? item.title : "",
+      description: typeof item.description === "string" ? item.description : "",
+    }));
+}
+
+export function AdmissionsContentControl({
+  value,
+  onChange,
+}: {
+  value: Record<string, unknown>;
+  onChange: (value: Record<string, unknown>) => void;
+}) {
+  const dates = readDraftDates(value);
+  const steps = readDraftSteps(value);
+
+  const setText = (key: string, next: string) => {
+    onChange({ ...value, [key]: next });
+  };
+
+  const setDates = (next: AdmissionDateDraft[]) => {
+    onChange({ ...value, dates: next });
+  };
+
+  const setSteps = (next: AdmissionStepDraft[]) => {
+    onChange({ ...value, steps: next });
+  };
+
+  return (
+    <div className="w-full space-y-6 lg:pl-10">
+      <div className="grid gap-4 md:grid-cols-2">
+        <label className="space-y-1.5 text-sm font-medium">
+          <span>Section label</span>
+          <Input
+            value={typeof value.eyebrow === "string" ? value.eyebrow : ""}
+            onChange={(event) => setText("eyebrow", event.target.value)}
+            placeholder="Admissions"
+          />
+        </label>
+        <label className="space-y-1.5 text-sm font-medium">
+          <span>Section title</span>
+          <Input
+            value={typeof value.title === "string" ? value.title : ""}
+            onChange={(event) => setText("title", event.target.value)}
+            placeholder="Your next chapter starts here"
+          />
+        </label>
+        <label className="space-y-1.5 text-sm font-medium md:col-span-2">
+          <span>Description</span>
+          <Textarea
+            value={typeof value.description === "string" ? value.description : ""}
+            onChange={(event) => setText("description", event.target.value)}
+            className="min-h-20"
+            placeholder="Describe the admissions process"
+          />
+        </label>
+        <label className="space-y-1.5 text-sm font-medium md:col-span-2">
+          <span>When no dates or steps are published</span>
+          <Textarea
+            value={typeof value.emptyText === "string" ? value.emptyText : ""}
+            onChange={(event) => setText("emptyText", event.target.value)}
+            className="min-h-20"
+            placeholder="Admissions dates and steps will be published soon."
+          />
+        </label>
+        <label className="space-y-1.5 text-sm font-medium">
+          <span>Primary button</span>
+          <Input
+            value={typeof value.primaryLabel === "string" ? value.primaryLabel : ""}
+            onChange={(event) => setText("primaryLabel", event.target.value)}
+            placeholder="Contact admissions"
+          />
+        </label>
+        <label className="space-y-1.5 text-sm font-medium">
+          <span>Secondary button</span>
+          <Input
+            value={typeof value.secondaryLabel === "string" ? value.secondaryLabel : ""}
+            onChange={(event) => setText("secondaryLabel", event.target.value)}
+            placeholder="Read FAQs"
+          />
+        </label>
+      </div>
+
+      <div className="border-border/60 space-y-3 border-t pt-5">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h4 className="text-sm font-semibold">Important dates</h4>
+            <p className="text-muted-foreground mt-0.5 text-xs">
+              Displayed on the public admissions section.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              setDates([...dates, { icon: "calendar", label: "", value: "" }])
+            }
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add date
+          </Button>
+        </div>
+
+        {dates.length === 0 ? (
+          <p className="border-border/70 text-muted-foreground rounded-xl border border-dashed px-4 py-3 text-sm">
+            No important dates published.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {dates.map((date, index) => (
+              <div
+                key={index}
+                className="border-border/70 grid gap-3 rounded-xl border p-3 md:grid-cols-[150px_minmax(0,1fr)_minmax(0,1fr)_40px]"
+              >
+                <label className="space-y-1 text-xs font-medium">
+                  <span>Icon</span>
+                  <select
+                    value={date.icon}
+                    onChange={(event) => {
+                      const next = [...dates];
+                      next[index] = { ...date, icon: event.target.value };
+                      setDates(next);
+                    }}
+                    className="border-border bg-background h-9 w-full rounded-md border px-2 text-sm"
+                  >
+                    <option value="calendar">Calendar</option>
+                    <option value="clock">Clock</option>
+                    <option value="file">Document</option>
+                    <option value="graduation">Graduation</option>
+                    <option value="sparkles">Sparkles</option>
+                  </select>
+                </label>
+                <label className="space-y-1 text-xs font-medium">
+                  <span>Label</span>
+                  <Input
+                    value={date.label}
+                    onChange={(event) => {
+                      const next = [...dates];
+                      next[index] = { ...date, label: event.target.value };
+                      setDates(next);
+                    }}
+                    placeholder="Applications open"
+                  />
+                </label>
+                <label className="space-y-1 text-xs font-medium">
+                  <span>Date</span>
+                  <Input
+                    value={date.value}
+                    onChange={(event) => {
+                      const next = [...dates];
+                      next[index] = { ...date, value: event.target.value };
+                      setDates(next);
+                    }}
+                    placeholder="1 September 2026"
+                  />
+                </label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="text-danger self-end"
+                  onClick={() => setDates(dates.filter((_, i) => i !== index))}
+                  aria-label={`Remove date ${index + 1}`}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="border-border/60 space-y-3 border-t pt-5">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h4 className="text-sm font-semibold">Application steps</h4>
+            <p className="text-muted-foreground mt-0.5 text-xs">
+              Ordered guidance shown beside the admissions content.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setSteps([...steps, { title: "", description: "" }])}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add step
+          </Button>
+        </div>
+
+        {steps.length === 0 ? (
+          <p className="border-border/70 text-muted-foreground rounded-xl border border-dashed px-4 py-3 text-sm">
+            No application steps published.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {steps.map((step, index) => (
+              <div
+                key={index}
+                className="border-border/70 grid gap-3 rounded-xl border p-3 md:grid-cols-[minmax(0,0.35fr)_minmax(0,0.65fr)_40px]"
+              >
+                <label className="space-y-1 text-xs font-medium">
+                  <span>Step title</span>
+                  <Input
+                    value={step.title}
+                    onChange={(event) => {
+                      const next = [...steps];
+                      next[index] = { ...step, title: event.target.value };
+                      setSteps(next);
+                    }}
+                    placeholder="Choose a programme"
+                  />
+                </label>
+                <label className="space-y-1 text-xs font-medium">
+                  <span>Description</span>
+                  <Textarea
+                    value={step.description}
+                    onChange={(event) => {
+                      const next = [...steps];
+                      next[index] = {
+                        ...step,
+                        description: event.target.value,
+                      };
+                      setSteps(next);
+                    }}
+                    className="min-h-16"
+                    placeholder="Review programmes and entry requirements."
+                  />
+                </label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="text-danger self-end"
+                  onClick={() => setSteps(steps.filter((_, i) => i !== index))}
+                  aria-label={`Remove step ${index + 1}`}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            ))}
           </div>
         )}
       </div>

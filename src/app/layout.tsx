@@ -5,7 +5,6 @@ import { QueryProvider } from "@/components/providers/query-provider";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { getSiteUrl } from "@/lib/seo";
 import "./globals.css";
-import { WebSocketProvider } from "@/websocket/ws-provider";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const siteUrl = getSiteUrl();
@@ -13,7 +12,7 @@ const siteUrl = getSiteUrl();
 export const metadata: Metadata = {
   metadataBase: siteUrl,
   title: {
-    default: "Gracious University LMS",
+    default: "Gracious University",
     template: "%s | Gracious University",
   },
   description:
@@ -23,6 +22,8 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "en_US",
+    description:
+      "The official Gracious University learning management system for courses, assessments, academic resources, and student progress.",
     siteName: "Gracious University",
     ...(siteUrl ? { images: [new URL("/og-image", siteUrl)] } : {}),
   },
@@ -35,23 +36,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-screen font-sans">
         <ThemeProvider>
           <QueryProvider>
-            <WebSocketProvider>
-              {children}
-              <Toaster
-                position="top-right"
-                richColors
-                closeButton
-                visibleToasts={3}
-                toastOptions={{
-                  className: "sm:max-w-md",
-                }}
-                style={
-                  {
-                    // On very small screens, fit within safe areas
-                  }
-                }
-              />
-            </WebSocketProvider>
+            {children}
+            <Toaster
+              position="top-right"
+              richColors
+              closeButton
+              visibleToasts={3}
+              toastOptions={{
+                className: "sm:max-w-md",
+              }}
+            />
           </QueryProvider>
         </ThemeProvider>
       </body>

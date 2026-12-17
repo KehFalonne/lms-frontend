@@ -7,7 +7,7 @@ import { useState } from "react";
 import { cn } from "@/lib/utils/cn";
 
 /**
- * Official GU-LMS mark — gradient squircle with inner highlight,
+ * Official GU-LMS mark — circular gradient fallback with inner highlight,
  * matching the landing and auth brand lockups.
  */
 export function BrandMark({
@@ -21,16 +21,16 @@ export function BrandMark({
 }) {
   const dims =
     size === "sm"
-      ? "h-7 w-7 rounded-lg"
+      ? "h-7 w-7"
       : size === "lg"
-        ? "h-12 w-12 rounded-2xl"
-        : "h-9 w-9 rounded-xl";
+        ? "h-12 w-12"
+        : "h-9 w-9";
   const logoDims =
     size === "sm"
-      ? "h-8 w-8 rounded-lg"
+      ? "h-8 w-8 rounded-full"
       : size === "lg"
-        ? "h-14 w-14 rounded-2xl"
-        : "h-10 w-10 rounded-xl";
+        ? "h-14 w-14 rounded-full"
+        : "h-10 w-10 rounded-full";
   const icon = size === "sm" ? "h-4 w-4" : size === "lg" ? "h-6 w-6" : "h-5 w-5";
   const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
   const showLogo = Boolean(logoUrl && logoUrl !== failedLogoUrl);
@@ -38,7 +38,7 @@ export function BrandMark({
   return (
     <span
       className={cn(
-        "relative inline-flex shrink-0 items-center justify-center",
+        "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full",
         showLogo
           ? "overflow-hidden bg-transparent"
           : "bg-[linear-gradient(140deg,hsl(221_83%_53%)_0%,hsl(215_90%_60%)_52%,hsl(226_72%_44%)_100%)] shadow-[0_10px_22px_-10px_hsl(221_83%_53%/0.6)] ring-1 ring-white/40 dark:ring-white/15",
@@ -54,7 +54,7 @@ export function BrandMark({
           fill
           unoptimized
           sizes={size === "lg" ? "48px" : size === "md" ? "36px" : "28px"}
-          className="object-contain"
+          className="rounded-full object-contain"
           onError={() => setFailedLogoUrl(logoUrl ?? null)}
         />
       ) : (

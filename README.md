@@ -45,13 +45,16 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Open `http://localhost:3000`. If running the backend on another host, update
+Open `http://localhost:3000`. The Blackboard app root redirects to `/login`;
+the public university website runs separately at `http://localhost:3001`.
+If running the backend on another host, update
 `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_WS_URL` in `.env.local`; the backend must
 allow the frontend origin through CORS.
 
 ## Routes and feature areas
 
-- `/` is the public landing page.
+- `/` redirects to `/login`. The public landing page lives in the separate
+  `../website` Next.js project.
 - `/login`, `/forgot-password`, and `/reset-password` are authentication flows.
 - `(dashboard)` contains student learning routes such as courses, assessments,
   assignments, grades, calendar, and profile.
@@ -69,16 +72,16 @@ Feature-specific API clients, hooks, types, and components live in
 | `NEXT_PUBLIC_WS_URL` | Backend WebSocket base URL |
 | `NEXT_PUBLIC_SITE_URL` | Public HTTPS origin for canonical SEO URLs and sitemap |
 
-`NEXT_PUBLIC_SITE_URL` may remain unset during local development. Configure it
-before the production build once the public domain has been selected.
+`NEXT_PUBLIC_SITE_URL` is used by this app for canonical SEO URLs and sitemap
+metadata. The public website has its own site URL configuration in
+`../website/.env.example`.
 
 ## SEO and privacy
 
-The landing page provides page metadata and university structured data.
-`robots.txt` excludes private route prefixes; authentication and signed-in route
-layouts send `noindex` metadata. The sitemap includes only the public landing
-page. These crawler directives do not replace authentication or API
-authorization.
+The separate `website` project provides public metadata, university structured
+data, robots.txt, and the public sitemap. The Blackboard app asks crawlers not
+to index its routes. These crawler directives do not replace authentication or
+API authorization.
 
 ## Checks
 

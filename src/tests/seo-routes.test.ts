@@ -15,16 +15,8 @@ afterEach(() => {
 });
 
 describe("SEO routes", () => {
-  it("only lists the public home page in the sitemap", () => {
-    process.env.NEXT_PUBLIC_SITE_URL = "https://lms.example.edu";
-
-    expect(sitemap()).toEqual([
-      {
-        url: "https://lms.example.edu/",
-        changeFrequency: "monthly",
-        priority: 1,
-      },
-    ]);
+  it("keeps public university pages out of the Blackboard sitemap", () => {
+    expect(sitemap()).toEqual([]);
   });
 
   it("omits canonical sitemap references until the production URL is configured", () => {
@@ -43,6 +35,7 @@ describe("SEO routes", () => {
 
     expect(disallowed).toContain("/admin");
     expect(disallowed).toContain("/courses");
+    expect(disallowed).toContain("/");
     expect(privatePageMetadata.robots).toMatchObject({
       index: false,
       follow: false,

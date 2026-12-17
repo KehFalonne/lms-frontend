@@ -3,7 +3,7 @@ import type { ApiResponse } from "@/types/api.types";
 
 export type PlatformSetting = {
   key: string;
-  category: "FEATURE" | "INSTITUTION" | "SECURITY";
+  category: "FEATURE" | "INSTITUTION" | "WEBSITE" | "SECURITY";
   label: string;
   description: string;
   value: Record<string, unknown>;
@@ -18,6 +18,11 @@ export type PublicSetting = {
   url?: string;
 };
 
+export type PublicSettingsPayload = {
+  settings: PublicSetting[];
+  nextAdmissionsUpdateAt?: string | null;
+};
+
 export async function getPlatformSettings() {
   return get<ApiResponse<{ settings: PlatformSetting[] }>>("/settings/");
 }
@@ -29,5 +34,5 @@ export async function updatePlatformSettings(
 }
 
 export async function getPublicSettings() {
-  return get<ApiResponse<{ settings: PublicSetting[] }>>("/settings/public/");
+  return get<ApiResponse<PublicSettingsPayload>>("/settings/public/");
 }

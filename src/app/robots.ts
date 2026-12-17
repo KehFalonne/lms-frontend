@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
-import { getSiteUrl } from "@/lib/seo";
 
 const privateRoutePrefixes = [
+  "/",
   "/admin",
   "/lecturer",
   "/staff",
@@ -18,14 +18,7 @@ const privateRoutePrefixes = [
 ];
 
 export default function robots(): MetadataRoute.Robots {
-  const siteUrl = getSiteUrl();
-
   return {
-    rules: {
-      userAgent: "*",
-      allow: "/",
-      disallow: privateRoutePrefixes,
-    },
-    ...(siteUrl ? { sitemap: new URL("/sitemap.xml", siteUrl).toString() } : {}),
+    rules: { userAgent: "*", disallow: privateRoutePrefixes },
   };
 }

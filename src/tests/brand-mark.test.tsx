@@ -11,7 +11,7 @@ describe("BrandMark", () => {
 
     expect(image).toHaveAttribute("src", "https://example.edu/logo.png");
     expect(image).toHaveClass("object-contain");
-    expect(mark).toHaveClass("h-10", "w-10");
+    expect(mark).toHaveClass("h-10", "w-10", "rounded-full");
     expect(mark).not.toHaveClass("ring-1");
     expect(mark?.className).not.toContain("shadow-");
     expect(container.querySelector("svg")).not.toBeInTheDocument();
@@ -22,6 +22,7 @@ describe("BrandMark", () => {
 
     expect(container.querySelector("img")).not.toBeInTheDocument();
     expect(container.querySelector("svg.lucide-graduation-cap")).toBeInTheDocument();
+    expect(container.firstElementChild).toHaveClass("h-9", "w-9", "rounded-full");
   });
 
   it("falls back to the graduation cap when the configured image fails", () => {
