@@ -46,7 +46,14 @@ export function useAuth() {
       const res = await authApi.login(input);
       storeTokens(res.data.access, res.data.refresh);
 
-      // Enrich with full profile (permissions, roles, profiles)
+      // Current servers include the full profile in the login response.
+      // Retain compatibility with older servers during rolling deployments.
+      if (Array.isArray(res.data.user.permissions) &&
+          typeof res.data.user.isStaff === "boolean") {
+        const user = res.data.user as AuthUser;
+        setUser(user);
+        return user;
+      }
       const meRes = await authApi.me();
       setUser(meRes.data);
       return meRes.data;

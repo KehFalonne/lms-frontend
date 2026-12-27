@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 
@@ -16,6 +16,7 @@ vi.mock("@/features/auth/api/auth.api", () => ({
 }));
 
 import { LoginForm } from "@/features/auth/components/login-form";
+import { useAuth } from "@/features/auth/hooks/useAuth";
 import * as authApi from "@/features/auth/api/auth.api";
 
 function renderWithProviders(ui: React.ReactElement) {
@@ -35,6 +36,22 @@ function renderWithProviders(ui: React.ReactElement) {
 describe("LoginForm", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("uses the profile returned with login without a second request", async () => {
+    const user = { id: "1", roles: ["UNIVERSITY_ADMIN"], permissions: ["analytics.view"], isStaff: true };
+    (authApi.login as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { access: "a", refresh: "r", user },
+    });
+    const client = new QueryClient();
+    const { result } = renderHook(() => useAuth(), {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    await act(async () => {
+      await result.current.login({ identifier: "admin", password: "password" });
+    });
+    expect(authApi.me).not.toHaveBeenCalled();
+    expect(result.current.user?.id).toBe("1");
   });
 
   it("renders identifier and password fields", () => {

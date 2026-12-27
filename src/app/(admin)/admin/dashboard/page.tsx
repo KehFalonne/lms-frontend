@@ -75,8 +75,8 @@ function AdminDashboardContent() {
     queryFn: getAdminStats,
     staleTime: 30_000,
   });
-  const auditQ = useAuditLogs({ page: 1 });
-  const offeringsQ = useCourseOfferings();
+  const auditQ = useAuditLogs({ page: 1, pageSize: 12 });
+  const offeringsQ = useCourseOfferings({ pageSize: 5 });
 
   const stats = statsQ.data?.data;
   const recentLogs = groupAuditActivity((auditQ.data?.data ?? []).slice(0, 6));

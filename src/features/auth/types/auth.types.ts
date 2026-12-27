@@ -65,7 +65,7 @@ export interface LoginResponse {
     | "lastName"
     | "avatar"
     | "roles"
-  >;
+  > & Partial<AuthUser>;
 }
 
 export interface ForgotPasswordRequest {
